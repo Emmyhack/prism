@@ -193,6 +193,7 @@ struct Properties {
     export_alpha: Cell<bool>,
     interpret_open: Cell<bool>,
     interpret_choice: Cell<i32>,
+    interpret_aspect_choice: Cell<i32>,
     preferences_open: Cell<bool>,
     preferences_section: RefCell<SharedString>,
     sound_match_targets: Cell<[f32; 5]>,
@@ -586,6 +587,7 @@ impl PrismStudio {
                 export_alpha: Cell::new(false),
                 interpret_open: Cell::new(false),
                 interpret_choice: Cell::new(0),
+                interpret_aspect_choice: Cell::new(0),
                 preferences_open: Cell::new(false),
                 preferences_section: RefCell::new(SharedString::from("general")),
                 sound_match_targets: Cell::new(super::sound_ui::match_loudness::DEFAULT_TARGETS),
@@ -1141,6 +1143,9 @@ impl PrismStudio {
     pub(super) fn set_interpret_open(&self, value: bool) { self.0.properties.interpret_open.set(value); }
     pub(super) fn get_interpret_choice(&self) -> i32 { self.0.properties.interpret_choice.get() }
     pub(super) fn set_interpret_choice(&self, value: i32) { self.0.properties.interpret_choice.set(value); }
+    /// Interpret Footage's pixel aspect choice (#656); -1 for one the dialog does not offer.
+    pub(super) fn get_interpret_aspect_choice(&self) -> i32 { self.0.properties.interpret_aspect_choice.get() }
+    pub(super) fn set_interpret_aspect_choice(&self, value: i32) { self.0.properties.interpret_aspect_choice.set(value); }
     /// Edit › Preferences… (#650) and its section.
     pub(super) fn get_preferences_open(&self) -> bool { self.0.properties.preferences_open.get() }
     pub(super) fn set_preferences_open(&self, value: bool) { self.0.properties.preferences_open.set(value); }

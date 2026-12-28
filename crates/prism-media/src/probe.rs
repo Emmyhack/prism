@@ -598,7 +598,7 @@ impl FfprobeInspector {
                 "-v",
                 "error",
                 "-show_entries",
-                "format=format_name,duration:format_tags:stream=index,codec_type,codec_name,width,height,pix_fmt,r_frame_rate,avg_frame_rate,time_base,sample_rate,channels,channel_layout,color_space,color_transfer,color_primaries,field_order:stream_tags=rotate,timecode",
+                "format=format_name,duration:format_tags:stream=index,codec_type,codec_name,width,height,pix_fmt,r_frame_rate,avg_frame_rate,time_base,sample_rate,channels,channel_layout,color_space,color_transfer,color_primaries,field_order,sample_aspect_ratio:stream_tags=rotate,timecode",
                 "-of",
                 "json",
             ])
@@ -618,6 +618,17 @@ impl FfprobeInspector {
             })
         {
             crate::interlace::remember_field_order(path, order);
+        }
+        // And make square the pixels it finds are not (#656).
+        if let Some(aspect) = metadata
+            .streams
+            .iter()
+            .find_map(|stream| match &stream.kind {
+                StreamKind::Video(video) => video.pixel_aspect,
+                _ => None,
+            })
+        {
+            crate::pixel_aspect::remember_pixel_aspect(path, aspect);
         }
         Ok(metadata)
     }
@@ -717,6 +728,7 @@ struct ProbeStream {
     color_transfer: Option<String>,
     color_primaries: Option<String>,
     field_order: Option<String>,
+    sample_aspect_ratio: Option<String>,
     tags: Option<ProbeTags>,
 }
 
@@ -894,6 +906,10 @@ impl TryFrom<ProbeStream> for StreamMetadata {
                         .field_order
                         .as_deref()
                         .and_then(crate::FieldOrder::from_ffprobe),
+                    pixel_aspect: raw
+                        .sample_aspect_ratio
+                        .as_deref()
+                        .and_then(crate::PixelAspect::parse),
                 })
             }
             Some("audio") => StreamKind::Audio(AudioMetadata {

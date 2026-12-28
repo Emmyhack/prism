@@ -64,7 +64,7 @@ impl Project {
         };
     }
 
-    /// Logging fields and field orders refer only to media the project
+    /// Logging fields, field orders and pixel aspects refer only to media the project
     /// holds.
     pub(super) fn validate_media_records(&self) -> Result<(), ProjectError> {
         if self
@@ -80,6 +80,13 @@ impl Project {
             .any(|id| !self.media.contains_key(id))
         {
             return Err(ProjectValidationError::OrphanMediaFieldOrder.into());
+        }
+        if self
+            .media_pixel_aspects
+            .keys()
+            .any(|id| !self.media.contains_key(id))
+        {
+            return Err(ProjectValidationError::OrphanMediaPixelAspect.into());
         }
         Ok(())
     }

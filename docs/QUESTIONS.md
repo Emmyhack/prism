@@ -5948,7 +5948,9 @@ editor correct them?
     again.
   - The export test fails with the override step taken out.
 - **Not yet.**
-  - Overriding the frame rate or pixel aspect ratio.
+  - Overriding the frame rate.
+  - ~~Overriding the pixel aspect ratio.~~ Done: see "Pixel aspect ratio
+    (#656)".
   - Field-rate (double-rate) deinterlacing.
 
 ## Preferences window (#650)
@@ -6013,3 +6015,61 @@ it behave in the other workspaces?
   - A tab click focuses the Clip Grid, which ` then maximizes.
   - A focus key goes to an unmaximized Edit.
   - The test fails when the maximize is not tied to its workspace.
+
+## Pixel aspect ratio (#656)
+
+**Question.** Prism ignored pixel aspect ratio. Every scale step fitted a
+source by its stored width and height, so non-square-pixel footage looked
+wrong in preview and export: HDV 1440×1080 came out 4:3 instead of 16:9,
+DV was slightly too wide or narrow, and anamorphic 2× footage came out
+squeezed. How should Prism read pixel shape, and how can an editor correct
+a file that states it wrongly or not at all?
+
+**Answer (the recommended design, chosen 2026-12-28).**
+- **Honour the file.** Inspection reads each video stream's
+  `sample_aspect_ratio`.
+  - Where a source's pixels are not square, its picture is rescaled
+    horizontally to square pixels as it enters preview and every export
+    path (filter-graph export, frame export, GPU export decoders), right
+    after the deinterlacer.
+  - Height is kept; width becomes `width × aspect`, rounded to an even
+    number. Clips are then fitted to the frame as before, so HDV fills a
+    16:9 sequence.
+- **Interpret Footage › Pixel Aspect Ratio.** The dialog's second column
+  offers:
+  - As in File, which names the file's ratio (or "not stated");
+  - Square Pixels (1.0);
+  - DV NTSC (0.9091) and DV NTSC Widescreen (1.2121);
+  - DV PAL (1.0940) and DV PAL Widescreen (1.4587);
+  - HD Anamorphic 1080 (1.3333);
+  - Anamorphic 2:1 (2.0).
+  OK applies the field order and the pixel aspect together, as one undo
+  step.
+- **How.** As with field order (#652), `prism_media` keeps hand-set
+  aspects by file, ahead of what inspection found. Studio sets them
+  whenever the project changes, and an export sets them from its own
+  project, each project setting or clearing only its own files.
+- **Storage.**
+  - The choice belongs to the source and is saved in the project
+    (`media_pixel_aspect` table, schema v71). Sources left As in File
+    store nothing.
+  - It is undoable through `Command::SetMediaPixelAspect`.
+  - Scripts use `setMediaPixelAspect` with `mediaId` and `pixelAspect`
+    (`"num/den"`, such as `"4/3"`, between 1:4 and 4:1; absent for the
+    file's own).
+- **Display.** The Metadata panel shows a Pixel aspect row when the pixels
+  are not square or the ratio was set by hand, with "set in Interpret
+  Footage" for the latter.
+- **Tests.**
+  - Real media: an HDV-shaped source (1440×1080 at 4:3 pixels) exports
+    its box 960 wide in a 1920×1080 frame, not 720. A square-pixel source
+    read as 2:1 doubles its box, As in File leaves it, and HDV read as
+    square pixels is squeezed back to 720.
+  - The test fails with the square-pixel step taken out.
+  - The Studio window test sets Lower Field First and HD Anamorphic 1080
+    in one OK, checks the project, preview and Metadata row, and undoes
+    both in one step.
+- **Not yet.**
+  - Program monitor overlays drawn in source pixels (crop handles,
+    masks) still use the stored width.
+  - Overriding the frame rate.

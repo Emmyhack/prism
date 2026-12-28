@@ -120,7 +120,7 @@ pub fn inspected_field_order(path: &Path) -> Option<FieldOrder> {
 /// (`[N:v:0]`), for inputs whose `deinterlace(N)` filter is not empty.
 /// Every chain from that input then starts with whole frames.
 #[must_use]
-pub fn deinterlace_graph(graph: &str, deinterlace: impl Fn(usize) -> &'static str) -> String {
+pub fn deinterlace_graph<S: AsRef<str>>(graph: &str, deinterlace: impl Fn(usize) -> S) -> String {
     let mut out = String::with_capacity(graph.len());
     let mut rest = graph;
     while let Some(open) = rest.find('[') {
@@ -133,7 +133,8 @@ pub fn deinterlace_graph(graph: &str, deinterlace: impl Fn(usize) -> &'static st
         let input = label
             .strip_suffix(":v:0")
             .and_then(|index| index.parse::<usize>().ok());
-        let filter = input.map_or("", &deinterlace);
+        let owned = input.map(&deinterlace);
+        let filter = owned.as_ref().map_or("", AsRef::as_ref);
         if filter.is_empty() {
             continue;
         }
