@@ -151,6 +151,9 @@ pub(crate) struct ViewPreferences {
     /// Panels moved out of their home panel group (#662), by tab ID, to
     /// `upper` (the Source group) or `lower` (the Project group).
     pub moved_panels: BTreeMap<String, String>,
+    /// Panels in the order arranged by dragging tabs (#666), by tab ID;
+    /// empty for the default order.
+    pub panel_order: Vec<String>,
 }
 
 impl Default for ViewPreferences {
@@ -190,6 +193,7 @@ impl Default for ViewPreferences {
             open_sequence: None,
             floating_panels: Vec::new(),
             moved_panels: BTreeMap::new(),
+            panel_order: Vec::new(),
         }
     }
 }
@@ -266,6 +270,7 @@ impl ViewPreferences {
             })
             || !self.floating_panels_valid()
             || !crate::native_ui::panel_groups::valid(&self.moved_panels)
+            || !crate::native_ui::panel_groups::valid_order(&self.panel_order)
         {
             return Err(io::Error::new(
                 io::ErrorKind::InvalidData,
@@ -553,7 +558,25 @@ mod tests {
         };
         view.save(&path)?;
         assert_eq!(ViewPreferences::load(&path)?, Some(view));
+        // And an arranged order (#666).
+        let view = ViewPreferences {
+            panel_order: vec!["Timecode".into(), "Properties".into(), "Effects".into()],
+            ..ViewPreferences::default()
+        };
+        view.save(&path)?;
+        assert_eq!(ViewPreferences::load(&path)?, Some(view));
         fs::remove_file(&path)?;
+        for order in [
+            vec!["Timecode".to_owned(), "Timecode".to_owned()],
+            vec!["Source".to_owned()],
+            vec!["Nowhere".to_owned()],
+        ] {
+            let view = ViewPreferences {
+                panel_order: order.clone(),
+                ..ViewPreferences::default()
+            };
+            assert!(view.validate().is_err(), "{order:?}");
+        }
         for (id, group) in [
             ("Effects", "lower"),
             ("Source", "lower"),

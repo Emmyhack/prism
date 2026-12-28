@@ -127,3 +127,86 @@ fn tabs_drag_between_panel_groups_and_reset() -> TestResult {
     let _ = std::fs::remove_dir_all(&folder);
     Ok(())
 }
+
+/// Reordering tabs (#666): along a group's own strip, and into a place on
+/// the other group's strip.
+#[test]
+fn tabs_reorder_along_a_strip_and_land_where_dropped() -> TestResult {
+    set_active(None);
+    let ui = PrismStudio::new()?;
+    let runtime = Rc::new(NativeExportRuntime::new(None, None));
+    bind_editor_callbacks(&ui, &runtime);
+    let window = TestWindow::new(&ui, &runtime)?;
+    ui.set_active_workspace("EDIT".into());
+    ui.set_inspector_open(true);
+    ui.set_inspector_tab("Properties".into());
+    window.draw("ORDER_BEFORE")?;
+
+    // Timecode, last of the Source group, dragged to just before Effect
+    // Controls.
+    let timecode = window.named("Timecode").ok_or("no Timecode tab")?;
+    let controls = window
+        .named("Effect Controls")
+        .ok_or("no Effect Controls tab")?;
+    assert!(timecode.x > controls.x);
+    window.drag(timecode, controls - egui::vec2(8.0, 0.0))?;
+    assert_eq!(
+        ui.get_feedback().as_str(),
+        "Timecode moved along the Source group's tabs"
+    );
+    window.draw("ORDER_TIMECODE_FIRST")?;
+    let timecode = window.named("Timecode").ok_or("no Timecode tab")?;
+    let controls = window
+        .named("Effect Controls")
+        .ok_or("no Effect Controls tab")?;
+    let source = window.named("Source: (no clips)").ok_or("no Source tab")?;
+    assert!(
+        source.x < timecode.x && timecode.x < controls.x,
+        "the anchor, then Timecode, then Effect Controls"
+    );
+    assert!((timecode.y - controls.y).abs() < 4.0, "still in its group");
+
+    // Effects, from the Project group, dropped just before Scopes (after
+    // Colour), with the bar showing where while it is held there. (The
+    // header's Colour workspace tab shares the Colour panel's name.)
+    let effects = window.named("Effects").ok_or("no Effects tab")?;
+    let mixer = window.named("Audio Track Mixer").ok_or("no mixer tab")?;
+    let scopes = window.named("Scopes").ok_or("no Scopes tab")?;
+    let target = scopes - egui::vec2(10.0, 0.0);
+    let button = |pos, pressed| egui::Event::PointerButton {
+        pos,
+        button: egui::PointerButton::Primary,
+        pressed,
+        modifiers: egui::Modifiers::NONE,
+    };
+    window.frame(vec![egui::Event::PointerMoved(effects)])?;
+    window.frame(vec![button(effects, true)])?;
+    for step in 1..=8_u8 {
+        window.frame(vec![egui::Event::PointerMoved(
+            effects + (target - effects) * (f32::from(step) / 8.0),
+        )])?;
+    }
+    window.draw("ORDER_DRAGGING")?;
+    window.frame(vec![button(target, false)])?;
+    window.frame(Vec::new())?;
+    assert_eq!(panel_groups::group_of(&ui, "Effects"), "upper");
+    window.draw("ORDER_EFFECTS_PLACED")?;
+    let effects = window.named("Effects").ok_or("no Effects tab")?;
+    let scopes = window.named("Scopes").ok_or("no Scopes tab")?;
+    assert!(
+        mixer.x < effects.x && effects.x < scopes.x && (effects.y - scopes.y).abs() < 4.0,
+        "in the Source group, just before Scopes: {mixer:?} {effects:?} {scopes:?}"
+    );
+
+    // Saved with the workspace; Reset Panel Groups restores the default.
+    let view = runtime.capture_project_view(&ui);
+    assert!(!view.panel_order.is_empty());
+    assert!(view.validate().is_ok());
+    ui.invoke_command_invoked("window.reset_panel_groups".into());
+    assert!(ui.get_panel_order().is_empty());
+    window.draw("ORDER_RESET")?;
+    let timecode = window.named("Timecode").ok_or("no Timecode tab")?;
+    let sound = window.named("Sound").ok_or("no Sound tab")?;
+    assert!(sound.x < timecode.x, "Timecode is back after Sound");
+    Ok(())
+}
