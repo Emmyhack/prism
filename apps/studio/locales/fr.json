@@ -55,6 +55,8 @@
   "Enable or disable selected clips": "Activer ou désactiver les éléments sélectionnés",
   "Leave clips on the timeline but out of the picture and the mix, or bring them back": "Garder les éléments dans la timeline mais hors de l\u2019image et du mixage, ou les rétablir",
   "Shift E": "Maj E",
+  "Not available now": "Indisponible pour le moment",
+  "On": "Activé",
   "Carry stems as audio tracks in the export": "Inclure les stems comme pistes audio dans l\u2019export",
   "Each stem follows the mix as its own audio track, named after it, taken before loudness normalisation.": "Chaque stem suit le mixage sur sa propre piste audio, à son nom, avant la normalisation du volume.",
   "Per Submix": "Par sous-mixage",

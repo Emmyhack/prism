@@ -492,6 +492,69 @@ fn commands_filters_as_you_type_and_runs_the_chosen_action() -> TestResult {
     Ok(())
 }
 
+/// Every menu item can be found and run from Commands (`docs/QUESTIONS.md`,
+/// "Every menu command in the command palette (#680)").
+#[test]
+fn commands_find_and_run_every_menu_item() -> TestResult {
+    let studio = studio()?;
+    let mut screen = Offscreen::new(1440, 900, 2.0)?;
+    screen.enable_accessibility();
+    // A View menu toggle the curated actions do not offer.
+    studio.open_palette();
+    settle(&mut screen, &studio, 2)?;
+    screen.frame(vec![egui::Event::Text("safe margins".into())], |ui| {
+        studio.draw(ui);
+    })?;
+    settle(&mut screen, &studio, 1)?;
+    assert!(screen.accessible_centre("Safe Margins").is_some());
+    assert!(!studio.ui.get_show_safe_guides());
+    screen.frame(vec![key(egui::Key::Enter)], |ui| studio.draw(ui))?;
+    assert!(
+        studio.ui.get_show_safe_guides(),
+        "it ran as the menu item does"
+    );
+    assert!(!studio.ui.get_palette_open());
+
+    // Its menu path finds it too, and a curated action is listed once.
+    studio.open_palette();
+    screen.frame(vec![egui::Event::Text("view matte".into())], |ui| {
+        studio.draw(ui);
+    })?;
+    settle(&mut screen, &studio, 1)?;
+    assert!(screen.accessible_centre("Show Matte").is_some());
+    studio.ui.set_palette_open(false);
+    studio.open_palette();
+    screen.frame(vec![egui::Event::Text("save project".into())], |ui| {
+        studio.draw(ui);
+    })?;
+    settle(&mut screen, &studio, 1)?;
+    assert_eq!(screen.accessible_count("Save project"), 1);
+    // File › Save runs the same command, so it is not listed again.
+    assert_eq!(screen.accessible_count("Save"), 0);
+    studio.ui.set_palette_open(false);
+
+    // A menu item not available now is shown but does not run.
+    studio.open_palette();
+    assert!(!studio.ui.get_has_project());
+    screen.frame(vec![egui::Event::Text("add video track".into())], |ui| {
+        studio.draw(ui);
+    })?;
+    settle(&mut screen, &studio, 1)?;
+    let end = screen
+        .accessible_centre("Add Video Track")
+        .ok_or("Add Video Track")?;
+    let ran = Rc::new(RefCell::new(Vec::new()));
+    let sink = Rc::clone(&ran);
+    studio
+        .ui
+        .on_command_invoked(move |id: SharedString| sink.borrow_mut().push(id.to_string()));
+    click(&mut screen, &studio, end.x, end.y - MENU)?;
+    screen.frame(vec![key(egui::Key::Enter)], |ui| studio.draw(ui))?;
+    assert!(ran.borrow().is_empty(), "{:?}", ran.borrow());
+    assert!(studio.ui.get_palette_open());
+    Ok(())
+}
+
 #[test]
 fn the_speed_and_paste_attributes_dialogs_apply_and_cancel() -> TestResult {
     let studio = studio()?;

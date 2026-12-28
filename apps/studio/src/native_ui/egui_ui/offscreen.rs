@@ -155,6 +155,21 @@ impl Offscreen {
             })
     }
 
+    /// How many elements a screen reader names `name`, ignoring case, in
+    /// the last frame.
+    pub(in crate::native_ui) fn accessible_count(&self, name: &str) -> usize {
+        self.accessibility.as_ref().map_or(0, |update| {
+            update
+                .nodes
+                .iter()
+                .filter(|(_, node)| {
+                    node.label()
+                        .is_some_and(|label| label.eq_ignore_ascii_case(name))
+                })
+                .count()
+        })
+    }
+
     /// The request a screen reader sends to move the keyboard focus to the
     /// control named `name` in the last frame.
     pub(in crate::native_ui) fn focus_request(&self, name: &str) -> Option<egui::Event> {
