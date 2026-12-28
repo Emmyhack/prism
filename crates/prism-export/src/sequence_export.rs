@@ -627,6 +627,9 @@ impl BasicMp4Exporter {
         if cancellation.is_some_and(ExportCancellation::is_cancelled) {
             return Err(ExportError::Cancelled);
         }
+        // Sources read at an assumed frame rate play as speed (#668).
+        let conformed = super::frame_rates::conform(project)?;
+        let project = conformed.as_ref().unwrap_or(project);
         let analysed = self.with_stabilise_analyses(project, cancellation)?;
         let project = analysed.as_ref().unwrap_or(project);
         let nests = super::nest_export::NestRenders::render(
@@ -867,6 +870,8 @@ impl BasicMp4Exporter {
     ) -> Result<(), ExportError> {
         validate_output_path(output)?;
         super::deinterlace::apply_interpretations(project);
+        let conformed = super::frame_rates::conform(project)?;
+        let project = conformed.as_ref().unwrap_or(project);
         let analysed = self.with_stabilise_analyses(project, None)?;
         let project = analysed.as_ref().unwrap_or(project);
         let mut plan = plan_sequence_export(project, sequence_id)?;

@@ -167,6 +167,7 @@ pub(super) fn initialize(connection: &Connection) -> Result<(), PersistenceError
     connection.execute_batch(super::track_names::TABLE)?;
     connection.execute_batch(super::field_orders::TABLE)?;
     connection.execute_batch(super::pixel_aspects::TABLE)?;
+    connection.execute_batch(super::frame_rates::TABLE)?;
     connection.execute_batch(super::transition_settings::TABLE)?;
     connection.execute_batch(super::title_animations::TABLE)?;
     connection.execute_batch("PRAGMA user_version = 41;")?;
@@ -703,6 +704,12 @@ pub(super) fn upgrade_storage_schema(connection: &Connection) -> Result<(), Pers
         // Interpret Footage pixel aspects (#656): older sources have none.
         connection.execute_batch(super::pixel_aspects::TABLE)?;
         connection.execute_batch("PRAGMA user_version = 71;")?;
+    }
+    let version: u32 = connection.query_row("PRAGMA user_version", [], |row| row.get(0))?;
+    if version == 71 {
+        // Interpret Footage frame rates (#668): older sources have none.
+        connection.execute_batch(super::frame_rates::TABLE)?;
+        connection.execute_batch("PRAGMA user_version = 72;")?;
     }
     Ok(())
 }

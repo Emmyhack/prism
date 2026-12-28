@@ -34,6 +34,7 @@ mod drop_frame;
 mod effect_keyframes;
 mod effects;
 mod field_orders;
+mod frame_rates;
 mod frame_sampling;
 mod holds;
 mod keyframe_ease;
@@ -63,7 +64,7 @@ use schema::{
     validate_database,
 };
 
-const STORAGE_SCHEMA_VERSION: u32 = 71;
+const STORAGE_SCHEMA_VERSION: u32 = 72;
 type StoredSequences = (
     BTreeMap<SequenceId, Sequence>,
     BTreeMap<SequenceId, RationalTime>,
@@ -203,6 +204,7 @@ pub fn load_from_connection(connection: &Connection) -> Result<Project, Persiste
     let track_names = track_names::read(connection)?;
     let media_field_orders = field_orders::read(connection)?;
     let media_pixel_aspects = pixel_aspects::read(connection)?;
+    let media_frame_rates = frame_rates::read(connection)?;
     let transition_settings = transition_settings::read(connection)?;
     let clip_audio_types = audio_types::read(connection)?;
     let clip_time_remaps = time_remap::read(connection)?;
@@ -237,6 +239,7 @@ pub fn load_from_connection(connection: &Connection) -> Result<Project, Persiste
         media_logs: media_log::read(connection)?,
         media_field_orders,
         media_pixel_aspects,
+        media_frame_rates,
         stabilisation_analyses: stabilisation::read(connection)?,
         multicam_sources: multicam::read_sources(connection)?,
         clip_angles: multicam::read_clip_angles(connection)?,
@@ -364,6 +367,7 @@ fn clear_project(transaction: &Transaction<'_>) -> Result<(), rusqlite::Error> {
          DELETE FROM track_name;
          DELETE FROM media_field_order;
          DELETE FROM media_pixel_aspect;
+         DELETE FROM media_frame_rate;
          DELETE FROM track_submix;
          DELETE FROM audio_submix;
          DELETE FROM sequence_audio;
@@ -382,14 +386,15 @@ fn clear_project(transaction: &Transaction<'_>) -> Result<(), rusqlite::Error> {
     )
 }
 
-/// Interpret Footage's hand-set field orders (#652) and pixel aspects
-/// (#656).
+/// Interpret Footage's hand-set field orders (#652), pixel aspects (#656)
+/// and frame rates (#668).
 fn write_interpretations(
     transaction: &Transaction<'_>,
     project: &Project,
 ) -> Result<(), PersistenceError> {
     field_orders::write(transaction, project)?;
-    pixel_aspects::write(transaction, project)
+    pixel_aspects::write(transaction, project)?;
+    frame_rates::write(transaction, project)
 }
 
 fn write_project(transaction: &Transaction<'_>, project: &Project) -> Result<(), PersistenceError> {
