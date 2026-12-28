@@ -392,7 +392,20 @@ impl NativeExportRuntime {
 
     /// The width and height `asset` shows at: a nest's sequence frame, or
     /// the file's first video stream turned upright.
-    fn frame_size(&self, project: &Project, asset: &MediaAsset) -> Option<(u32, u32)> {
+    /// The size of `asset`'s picture as preview and export draw it: in
+    /// square pixels, its stored width times the pixel aspect in use
+    /// (#656, #664). `None` until the file has been inspected.
+    pub(super) fn frame_size(&self, project: &Project, asset: &MediaAsset) -> Option<(u32, u32)> {
+        let (width, height) = self.stored_frame_size(project, asset)?;
+        let aspect = prism_media::known_pixel_aspect(std::path::Path::new(&asset.source_path));
+        Some((
+            aspect.map_or(width, |aspect| aspect.square_width(width)),
+            height,
+        ))
+    }
+
+    /// The size of `asset`'s picture as stored in the file.
+    fn stored_frame_size(&self, project: &Project, asset: &MediaAsset) -> Option<(u32, u32)> {
         if let Some(inner) = asset.nested_sequence() {
             let canvas = project.sequence_canvas(inner)?;
             return Some((canvas.width, canvas.height));
@@ -444,6 +457,45 @@ fn probe_size(path: &str) -> Option<(u32, u32)> {
 mod tests {
     use super::{MaskShape, PictureMap, outline};
     use prism_project::{ClipTransform, SequenceCanvas};
+
+    #[test]
+    fn overlays_size_a_source_in_square_pixels() -> Result<(), Box<dyn std::error::Error>> {
+        use crate::native_ui::NativeExportRuntime;
+        let path = "/nowhere/overlay-hdv.m2t";
+        let mut project = prism_project::Project::new("Overlay");
+        let media_id = prism_core::MediaAssetId::new();
+        prism_commands::CommandEngine::execute(
+            &mut project,
+            prism_commands::Command::ImportMedia {
+                id: media_id,
+                source_path: path.to_owned(),
+            },
+        )?;
+        let asset = project.media.get(&media_id).ok_or("no asset")?.clone();
+        let runtime = NativeExportRuntime::new(None, None);
+        runtime
+            .frame_sizes
+            .borrow_mut()
+            .sizes
+            .insert(path.to_owned(), Some((1440, 1080)));
+        assert_eq!(runtime.frame_size(&project, &asset), Some((1440, 1080)));
+        // HDV's 4:3 pixels: the picture is 1920 wide, as preview draws it,
+        // so it fills a 16:9 frame and a mask's corner lands at its edge.
+        let hdv = prism_media::PixelAspect::new(4, 3);
+        prism_media::set_pixel_aspect_overrides([(std::path::PathBuf::from(path), hdv)]);
+        let size = runtime.frame_size(&project, &asset);
+        prism_media::set_pixel_aspect_overrides([(std::path::PathBuf::from(path), None)]);
+        assert_eq!(size, Some((1920, 1080)));
+        let map = PictureMap::new(
+            size.ok_or("no size")?,
+            SequenceCanvas::new(1920, 1080)?,
+            ClipTransform::default(),
+        )
+        .ok_or("no map")?;
+        assert!(close(map.to_canvas(0.0, 0.0), (0.0, 0.0)));
+        assert!(close(map.to_canvas(1.0, 1.0), (1920.0, 1080.0)));
+        Ok(())
+    }
 
     fn close(a: (f64, f64), b: (f64, f64)) -> bool {
         (a.0 - b.0).abs() < 1e-6 && (a.1 - b.1).abs() < 1e-6
