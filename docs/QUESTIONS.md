@@ -6070,6 +6070,10 @@ a file that states it wrongly or not at all?
     in one OK, checks the project, preview and Metadata row, and undoes
     both in one step.
 - **Not yet.**
-  - Program monitor overlays drawn in source pixels (crop handles,
-    masks) still use the stored width.
+  - ~~Program monitor overlays drawn in source pixels (crop handles,
+    masks) still use the stored width.~~ Done (#664): the overlays get a
+    source's size from one place, `NativeExportRuntime::frame_size`, which
+    now gives it in square pixels by the same rule as preview and export.
+    Crops are fractions of the picture, so they never depended on pixel
+    shape.
   - Overriding the frame rate.
