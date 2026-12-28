@@ -611,6 +611,7 @@ fn run_recipe_exports(
             format,
             render_on_gpu: false,
             alpha: false,
+            stems: prism_export::StemSet::None,
         };
         let done = exporter.export_sequence_with_options(
             project,

@@ -40,6 +40,9 @@ pub struct ExportSequenceArgs {
     /// Keep transparency (`--alpha`; `docs/QUESTIONS.md`, "Transparency in
     /// `ProRes` 4444 exports (#648)"); `ProRes` 4444 and 4444 XQ only.
     pub alpha: bool,
+    /// Stems beside the output (`--stems tracks|submixes`;
+    /// `docs/QUESTIONS.md`, "Audio stems (#674)"); none unless given.
+    pub stems: prism_export::StemSet,
     /// Captions: `--burn-captions`, `--caption-file srt|vtt`,
     /// `--embed-captions` and `--caption-tracks 0,2` (`docs/QUESTIONS.md`,
     /// "Captions on scripted exports" and "Caption tracks on export").
@@ -58,6 +61,7 @@ struct Values {
     format: Option<OsString>,
     output: Option<OsString>,
     loudness: Option<OsString>,
+    stems: Option<OsString>,
     true_peak: Option<OsString>,
     caption_file: Option<OsString>,
     caption_tracks: Option<OsString>,
@@ -206,6 +210,7 @@ pub fn parse_export_sequence(
             "--format" => &mut values.format,
             "--output" => &mut values.output,
             "--loudness" => &mut values.loudness,
+            "--stems" => &mut values.stems,
             "--true-peak" => &mut values.true_peak,
             "--caption-file" => &mut values.caption_file,
             "--caption-tracks" => &mut values.caption_tracks,
@@ -239,7 +244,9 @@ pub fn parse_export_sequence(
             value: "only --format prores-4444 and prores-4444xq keep transparency".to_owned(),
         });
     }
+    let stems = stem_set(values.stems.take())?;
     Ok(ExportSequenceArgs {
+        stems,
         project: PathBuf::from(required(values.project, "--project")?),
         sequence_id: SequenceId::from_uuid(parse_uuid(
             required(values.sequence, "--sequence")?,
@@ -260,6 +267,21 @@ pub fn parse_export_sequence(
         ffmpeg: PathBuf::from(required(values.ffmpeg, "--ffmpeg")?),
         ffprobe: PathBuf::from(required(values.ffprobe, "--ffprobe")?),
     })
+}
+
+/// The stems `--stems` asks for: `tracks` or `submixes`, none when absent.
+fn stem_set(value: Option<OsString>) -> Result<prism_export::StemSet, CliError> {
+    let Some(value) = value.map(|value| text(value, "--stems")).transpose()? else {
+        return Ok(prism_export::StemSet::None);
+    };
+    match value.as_str() {
+        "tracks" => Ok(prism_export::StemSet::Tracks),
+        "submixes" => Ok(prism_export::StemSet::Submixes),
+        _ => Err(CliError::InvalidValue {
+            option: "--stems",
+            value: format!("{value}: use tracks or submixes"),
+        }),
+    }
 }
 
 /// The format named `value` (see [`ExportFormat::id`]), refused unless
@@ -304,6 +326,7 @@ pub(super) fn run_export_sequence(arguments: Vec<OsString>) -> Result<CliOutcome
                 format: parsed.format,
                 render_on_gpu: parsed.render_on_gpu,
                 alpha: parsed.alpha,
+                stems: parsed.stems,
             },
             None,
             |_| {},
@@ -393,6 +416,12 @@ mod tests {
         // Transparency (#648): ProRes 4444 only.
         assert!(!parse_all(&[])?.alpha, "off unless asked");
         assert!(parse_all(&["--alpha"]).is_err(), "not with H.264");
+        assert_eq!(parse_all(&[])?.stems, prism_export::StemSet::None);
+        assert_eq!(
+            parse_all(&["--stems", "submixes"])?.stems,
+            prism_export::StemSet::Submixes
+        );
+        assert!(parse_all(&["--stems", "channels"]).is_err());
         let prores = |extra: &[&str]| {
             let mut arguments: Vec<OsString> = [
                 "export-sequence",

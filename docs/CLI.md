@@ -442,6 +442,13 @@ be composited elsewhere. Transparency renders with FFmpeg, so
 `--render-on-gpu` steps aside and the result says why (`docs/QUESTIONS.md`,
 "Transparency in ProRes 4444 exports (#648)").
 
+`--stems tracks` also writes one 24-bit 48 kHz WAV per audio track heard
+in the master, and `--stems submixes` one per submix bus (plus `Master`
+for tracks routed straight to the master), beside the output as
+`<output name> <stem name>.wav`. Stems are taken before loudness
+normalisation, and an existing stem file is refused before any work
+(`docs/QUESTIONS.md`, "Audio stems (#674)").
+
 To check a sequence's loudness without exporting it, `measure-loudness`
 renders the same full mix, measures it and prints one line. With
 `--loudness` (and optionally `--true-peak` and `--limit`, as above) it adds

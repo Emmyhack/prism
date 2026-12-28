@@ -617,10 +617,7 @@ impl BasicMp4Exporter {
         progress(0);
         // Interpret Footage (#652) before any picture is read.
         super::deinterlace::apply_interpretations(project);
-        validate_sequence_request(request)?;
-        validate_output_path(&request.output)?;
-        super::captions::check_sidecar(captions, project, sequence_id, &request.output)?;
-        super::loudness_export::check_report(options, &request.output)?;
+        check_outputs(project, sequence_id, request, options)?;
         let format = options.format;
         super::alpha_export::check(format, options.alpha)?;
         let chosen = self.format_encoder(options)?;
@@ -698,14 +695,38 @@ impl BasicMp4Exporter {
         }
         let loudness_report =
             super::loudness_export::write_report(options, loudness, &request.output)?;
+        drop(mix_audio);
+        let stems = super::stems::write(
+            (&self.ffmpeg, &self.ffprobe),
+            project,
+            (sequence_id, plan.duration),
+            (&request.output, options.stems),
+            cancellation,
+        )?;
         progress(100);
         Ok(super::SequenceExport {
             report,
             loudness,
             loudness_report,
             picture,
+            stems,
         })
     }
+}
+
+/// Refuses, before any work, a request that is invalid or would replace a
+/// file: the output, a caption file, the loudness report or a stem.
+fn check_outputs(
+    project: &Project,
+    sequence_id: SequenceId,
+    request: &SequenceMp4ExportRequest,
+    options: &super::SequenceExportOptions,
+) -> Result<(), ExportError> {
+    validate_sequence_request(request)?;
+    validate_output_path(&request.output)?;
+    super::captions::check_sidecar(&options.captions, project, sequence_id, &request.output)?;
+    super::loudness_export::check_report(options, &request.output)?;
+    super::stems::check(project, sequence_id, &request.output, options.stems)
 }
 
 impl BasicMp4Exporter {
