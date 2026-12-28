@@ -10,8 +10,8 @@ use crate::native_ui::toolkit::Model;
 use egui::Ui;
 
 /// What a menu item does.
-#[derive(Clone, Copy)]
-enum Act {
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub(super) enum Act {
     Command(&'static str),
     Workspace(&'static str),
     Preset(&'static str),
@@ -33,6 +33,18 @@ enum Act {
     ScopeOverlay,
     Language(crate::i18n::Language),
     HighContrast,
+}
+
+/// A menu item as the command palette lists it (#680).
+#[derive(Clone, Debug)]
+pub(super) struct MenuCommand {
+    /// The menus leading to it, as "Clip › Speed".
+    pub path: String,
+    pub label: String,
+    pub shortcut: String,
+    pub enabled: bool,
+    pub checked: Option<bool>,
+    pub act: Act,
 }
 
 /// One menu entry.
@@ -933,20 +945,7 @@ impl Studio {
                     };
                     let button = egui::Button::new(text).shortcut_text(tr(shortcut));
                     if ui.add_enabled(enabled, button).clicked() {
-                        match act {
-                            // A floating panel's window comes to the front.
-                            Act::Panel(tab)
-                                if crate::native_ui::floating_panels::is_floating(
-                                    &self.ui, tab,
-                                ) =>
-                            {
-                                ui.ctx().send_viewport_cmd_to(
-                                    super::floating::viewport(tab),
-                                    egui::ViewportCommand::Focus,
-                                );
-                            }
-                            act => self.act(act),
-                        }
+                        self.run_menu_act(ui.ctx(), act);
                         ui.close();
                     }
                 }
@@ -955,21 +954,78 @@ impl Studio {
     }
 
     /// The menu bar along the top of the window.
+    /// The menus, by title, as the menu bar shows them now.
+    fn menus(&self) -> [(&'static str, Vec<Entry>); 9] {
+        [
+            (en("File"), self.file_menu()),
+            (en("Edit"), self.edit_menu()),
+            (en("Clip"), self.clip_menu_bar()),
+            (en("Sequence"), self.sequence_menu()),
+            (en("Markers"), self.markers_menu()),
+            (en("Playback"), self.playback_menu()),
+            (en("View"), self.view_menu()),
+            (en("Window"), self.window_menu()),
+            (en("Help"), Self::help_menu()),
+        ]
+    }
+
+    /// Every menu item as the menu bar shows it now, translated, with the
+    /// menu path leading to it (`docs/QUESTIONS.md`, "Every menu command in
+    /// the command palette (#680)"). Opening the palette itself is left out.
+    pub(super) fn menu_commands(&self) -> Vec<MenuCommand> {
+        fn walk(path: &str, entries: Vec<Entry>, found: &mut Vec<MenuCommand>) {
+            for entry in entries {
+                match entry {
+                    Entry::Separator => {}
+                    Entry::Submenu(label, inner) => {
+                        walk(&format!("{path} › {}", tr(label)), inner, found);
+                    }
+                    Entry::Item {
+                        label,
+                        shortcut,
+                        enabled,
+                        checked,
+                        act,
+                    } => {
+                        if act != Act::Palette {
+                            found.push(MenuCommand {
+                                path: path.to_owned(),
+                                label: tr(&label).into_owned(),
+                                shortcut: tr(shortcut).into_owned(),
+                                enabled,
+                                checked,
+                                act,
+                            });
+                        }
+                    }
+                }
+            }
+        }
+        let mut found = Vec::new();
+        for (title, entries) in self.menus() {
+            walk(&tr(title), entries, &mut found);
+        }
+        found
+    }
+
+    /// Runs a menu item's action as clicking it does: a floating panel's
+    /// window comes to the front instead of moving.
+    pub(super) fn run_menu_act(&self, ctx: &egui::Context, act: Act) {
+        match act {
+            Act::Panel(tab) if crate::native_ui::floating_panels::is_floating(&self.ui, tab) => {
+                ctx.send_viewport_cmd_to(
+                    super::floating::viewport(tab),
+                    egui::ViewportCommand::Focus,
+                );
+            }
+            act => self.act(act),
+        }
+    }
+
     pub(super) fn menu_bar(&self, ui: &mut Ui) {
         ui.painter().rect_filled(ui.max_rect(), 0.0, theme::GUTTER);
         egui::MenuBar::new().ui(ui, |ui| {
-            let menus = [
-                (en("File"), self.file_menu()),
-                (en("Edit"), self.edit_menu()),
-                (en("Clip"), self.clip_menu_bar()),
-                (en("Sequence"), self.sequence_menu()),
-                (en("Markers"), self.markers_menu()),
-                (en("Playback"), self.playback_menu()),
-                (en("View"), self.view_menu()),
-                (en("Window"), self.window_menu()),
-                (en("Help"), Self::help_menu()),
-            ];
-            for (title, entries) in menus {
+            for (title, entries) in self.menus() {
                 ui.menu_button(tr(title), |ui| {
                     ui.set_min_width(220.0);
                     self.entries(ui, entries);

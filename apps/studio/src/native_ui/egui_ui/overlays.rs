@@ -100,11 +100,71 @@ impl Studio {
             });
     }
 
+    /// The palette's rows for its query: the curated actions, then every
+    /// other menu item that matches, by label or menu path (#680).
+    fn palette_rows(&self) -> Vec<PaletteRow> {
+        let mut rows: Vec<PaletteRow> = self
+            .ui
+            .get_command_items()
+            .iter()
+            .map(|item| PaletteRow {
+                label: item.label.to_string(),
+                detail: item.detail.to_string(),
+                shortcut: item.shortcut.to_string(),
+                enabled: item.enabled,
+                run: PaletteRun::Curated(item.id),
+            })
+            .collect();
+        let curated = crate::native_ui::launcher::launcher_actions(&self.ui);
+        let terms: Vec<String> = self
+            .ui
+            .get_palette_query()
+            .to_lowercase()
+            .split_whitespace()
+            .map(str::to_owned)
+            .collect();
+        for command in self.menu_commands() {
+            let repeated = curated.iter().any(|item| {
+                matches!(command.act, super::menu_bar::Act::Command(id) if item.id.as_str() == id)
+                    || item.label.to_lowercase() == command.label.to_lowercase()
+            });
+            let searchable = format!("{} {}", command.label, command.path).to_lowercase();
+            if repeated || !terms.iter().all(|term| searchable.contains(term)) {
+                continue;
+            }
+            let detail = match (command.enabled, command.checked) {
+                (false, _) => format!("{} · {}", command.path, tr("Not available now")),
+                (true, Some(true)) => format!("{} · {}", command.path, tr("On")),
+                (true, _) => command.path,
+            };
+            rows.push(PaletteRow {
+                label: command.label,
+                detail,
+                shortcut: command.shortcut,
+                enabled: command.enabled,
+                run: PaletteRun::Menu(command.act),
+            });
+        }
+        rows
+    }
+
+    /// Runs `row`, as Return or a click in the palette does.
+    fn run_palette_row(&self, ctx: &egui::Context, row: &PaletteRow) {
+        match &row.run {
+            PaletteRun::Curated(id) => self.ui.invoke_palette_run(id.clone()),
+            PaletteRun::Menu(act) if row.enabled => {
+                self.ui.set_palette_open(false);
+                self.run_menu_act(ctx, *act);
+            }
+            PaletteRun::Menu(_) => {}
+        }
+    }
+
     fn palette(&self, ui: &mut Ui) {
         let screen = ui.ctx().content_rect();
-        let items = self.ui.get_command_items();
+        let rows = self.palette_rows();
         #[allow(clippy::cast_precision_loss)]
-        let wanted = (items.row_count() as f32 * 52.0 + 150.0).clamp(320.0, 510.0);
+        let wanted = (rows.len() as f32 * 52.0 + 150.0).clamp(320.0, 510.0);
         let dialog = Rect::from_min_size(
             pos2(screen.center().x - 310.0, 82.0),
             vec2(620.0, wanted.min(screen.height() - 130.0)),
@@ -164,7 +224,8 @@ impl Studio {
             self.ui.set_palette_index(0);
             self.ui.invoke_palette_filter();
         }
-        let count = i32::try_from(self.ui.get_command_items().row_count()).unwrap_or(0);
+        let rows = self.palette_rows();
+        let count = i32::try_from(rows.len()).unwrap_or(0);
         let step = navigation(ui, &response);
         if step != 0 && count > 0 {
             self.ui
@@ -172,8 +233,8 @@ impl Studio {
         }
         if submitted(ui, &response) {
             let index = usize::try_from(self.ui.get_palette_index()).unwrap_or(0);
-            if let Some(item) = self.ui.get_command_items().row_data(index) {
-                self.ui.invoke_palette_run(item.id);
+            if let Some(row) = rows.get(index) {
+                self.run_palette_row(ui.ctx(), row);
             }
         }
         let results = Rect::from_min_max(
@@ -182,6 +243,7 @@ impl Studio {
         );
         self.palette_results(
             &mut ui.new_child(egui::UiBuilder::new().max_rect(results)),
+            &rows,
             step != 0,
         );
         ui.painter().text(
@@ -193,9 +255,8 @@ impl Studio {
         );
     }
 
-    fn palette_results(&self, ui: &mut Ui, scroll_to_current: bool) {
-        let items = self.ui.get_command_items();
-        if items.row_count() == 0 {
+    fn palette_results(&self, ui: &mut Ui, items: &[PaletteRow], scroll_to_current: bool) {
+        if items.is_empty() {
             empty_state(
                 ui,
                 Rect::from_min_size(ui.max_rect().min, vec2(ui.max_rect().width(), 160.0)),
@@ -266,7 +327,7 @@ impl Studio {
                         )
                     });
                     if response.clicked() {
-                        self.ui.invoke_palette_run(item.id.clone());
+                        self.run_palette_row(ui.ctx(), item);
                     }
                 }
             });
@@ -857,4 +918,19 @@ fn sampling_label(sampling: prism_project::FrameSampling) -> &'static str {
         prism_project::FrameSampling::Blend => en("Frame Blend"),
         prism_project::FrameSampling::OpticalFlow => en("Optical Flow"),
     }
+}
+
+/// One row of the command palette (#680).
+struct PaletteRow {
+    label: String,
+    detail: String,
+    shortcut: String,
+    enabled: bool,
+    run: PaletteRun,
+}
+
+/// What a palette row runs: a curated action by id, or a menu item.
+enum PaletteRun {
+    Curated(crate::native_ui::toolkit::SharedString),
+    Menu(super::menu_bar::Act),
 }

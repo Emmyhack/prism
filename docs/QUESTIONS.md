@@ -6444,3 +6444,38 @@ guarantee, and how is it shown?
   - A save removes a stale leftover of its own, keeping a recent one and
     another project's.
   - The disk-full mapping is unit tested.
+
+## Every menu command in the command palette (#680)
+
+**Question.** The command palette (Ctrl/⌘ Shift P) listed a hand-kept set
+of about 100 actions; more than 50 menu commands could not be found in it,
+among them Detect Scene Cuts, the frame holds, Add Keyframe, Lift and
+Extract, New Sequence, Add Video Track, and every panel, workspace, view
+toggle and language. How should the palette reach every command?
+
+**Answer (the recommended design, chosen 2026-12-28).**
+- **Rows.** The curated actions come first, with their descriptions.
+  After them comes every other menu item that matches the search, taken
+  from the menus as they stand at that moment (`Studio::menu_commands`).
+  So a new menu item is in the palette without a second list to keep.
+- **Search.** Menu rows match by label or menu path ("view matte" finds
+  View › Show Matte), and show the path, the shortcut, and "On" for a
+  checked toggle.
+- **Same action.** Running a menu row does what clicking the menu item
+  does (`run_menu_act`, shared with the menu bar): the same action, and a
+  floating panel's window comes to the front.
+- **Availability.** A menu item not available now is listed, dimmed, with
+  "Not available now", and does not run.
+- **No repeats.** A menu item that runs a curated action's command, or has
+  its label, is not listed again, and the palette's own menu item is left
+  out.
+- **Out of scope:** commands found only in context menus and panel
+  buttons.
+- **Tests.** The Studio offscreen test:
+  - finds View › Safe Margins by typing and runs it with Return, turning
+    the guides on and closing the palette;
+  - finds Show Matte by its menu path;
+  - lists Save project once, with no File › Save repeat (it fails when the
+    repeat check is removed);
+  - shows Add Video Track with no project open, where clicking it and
+    pressing Return runs nothing and leave the palette open.
