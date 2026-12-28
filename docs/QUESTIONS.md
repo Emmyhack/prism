@@ -494,7 +494,6 @@ entries, with entries for missing files shown as missing rather than removed;
 with a "Clear recent projects" item in the File menu, because a recent list is
 expected and the paths stay on the user's machine. It needs no new dependency.
 
-
 ## Clip speed and the Rate Stretch tool
 
 Resolved 2026-12-01: the recommendations are approved, with pitch kept
@@ -678,7 +677,6 @@ Resolved 2026-12-03: captions come next, as recommended, with these defaults
 Order of work, one PR each: (1) model, storage and engine commands; (2) SRT
 reading and writing; (3) export (burn-in and sidecar); (4) Studio (a Captions
 panel, a caption lane, Import/Export SRT); (5) scripting.
-
 
 ## Video effects
 
@@ -1645,7 +1643,7 @@ panel checklist:
   The copy's IDs are derived from the new sequence ID (each original ID XOR
   it), so one command carries one new ID however large the sequence, and
   replay stays deterministic; a derived ID that is already taken refuses the
-  command rather than overwriting. Studio names the copy "<name> Copy" (then
+  command rather than overwriting. Studio names the copy "`<name>` Copy" (then
   "Copy 2" and so on), opens it, and needs no dialog; Undo removes it.
 - **Nesting** one sequence inside another is recorded under "Nested
   sequences".
@@ -2890,7 +2888,7 @@ Resolved 2026-12-16:
   converts it like any other source. Every armed, unlocked track gets the
   same take.
 - **Originals beside the project.** Takes are source media, not cache, so
-  they go in a "<project> Recorded Audio" folder next to the project file
+  they go in a "`<project>` Recorded Audio" folder next to the project file
   as "Take 001.wav", "Take 002.wav" and so on. They are 32-bit float WAV so
   no captured sample is rounded. Recording needs a saved project.
 - **One edit per take.** Stop imports the file and overwrites it onto the
@@ -4254,6 +4252,7 @@ them without the editor waiting for each export before setting up the
 next?
 
 **Answer (the recommended design, chosen 2026-12-27).**
+
 - **Add to Queue,** next to Export, keeps the open sequence and the
   Export panel's current settings as a job: preset, format, loudness,
   limiter, captions, Render on GPU and destination. **Start Queue**
@@ -4288,6 +4287,7 @@ next?
   - An egui test covers Add to Queue, Start Queue and Remove.
 - **Not yet.** Keeping the queue between sessions, running two jobs at
   once, and per-job ranges (In to Out).
+
 ## Make Subsequence (#604)
 
 **Question.** Editors often move one section of a sequence into its own
@@ -4295,6 +4295,7 @@ sequence, to work on it separately or hand it to someone else. How should
 Prism do this?
 
 **Answer (the recommended design, chosen 2026-12-27).**
+
 - **Where.** Sequence › Make Subsequence, Shift+U, and the Commands
   palette. It takes the marked range: In to Out, In to the end, or the
   start to Out. When nothing is marked, it takes the span of the selected
@@ -4312,7 +4313,7 @@ Prism do this?
   then everything before In on every track, and lock the locked tracks
   again.
 - **The open sequence** does not change and stays open, as in Premiere.
-  The new sequence is named "<name> Sub 01" ("Sub 02" for the next one,
+  The new sequence is named "`<name>` Sub 01" ("Sub 02" for the next one,
   and so on) and appears as a tab.
 - **Tests.** A unit test makes a subsequence of 5 s to 15 s from a
   sequence containing a locked video track with two clips, an audio clip
@@ -4326,12 +4327,14 @@ Prism do this?
   - that the original sequence is unchanged.
 - **Not yet.** A subsequence of only the selected clips' tracks, and
   dragging the range to the Project panel to make one.
+
 ## Linked Selection (#636)
 
 **Question.** Linked picture and sound always edited together. How
 should an editor move, trim or delete one side alone?
 
 **Answer (the recommended design, chosen 2026-12-27).**
+
 - **Linked Selection toggle.** A chain button in the Timeline header
   (after Snap), Sequence › Linked Selection and the command launcher. It
   is on by default and saved with the workspace.
@@ -4360,12 +4363,14 @@ should an editor move, trim or delete one side alone?
 open it?
 
 **Answer (the recommended design, chosen 2026-12-27).**
+
 - Premiere's Ctrl+Alt+V (⌘⌥V on macOS) opens the Paste Attributes
   dialog in the Edit and Colour workspaces, in both keyboard presets.
 - The Edit menu and the command launcher show it as "Ctrl/⌘ Alt V".
 - On macOS, Option turns V into √. egui-winit falls back to the key's
   position for characters it has no key for, so the shortcut arrives as V.
 - Remove Attributes keeps no shortcut, as in Premiere.
+
 ## Floating panels (#640)
 
 **Question.** Every panel sat in a fixed group. How should an editor put
@@ -4374,6 +4379,7 @@ beside the Timeline?
 
 **Answer (the recommended design, chosen 2026-12-27; part 1 of panel
 docking).**
+
 - **Undock Panel.** Right-click a Source group tab (Effect Controls,
   Properties, Audio Track Mixer, Audio Clip Mixer, Colour, Scopes, Sound,
   Timecode, Reference Monitor) and choose Undock Panel.
@@ -4407,6 +4413,7 @@ docking).**
 empty parts black. How should Prism deliver graphics with transparency?
 
 **Answer (the recommended design, chosen 2026-12-27).**
+
 - **The option.** Keep Transparency is a checkbox in Studio's Export panel,
   shown only for ProRes 4444 and 4444 XQ. The CLI's `export-sequence` takes
   `--alpha`.
@@ -4435,6 +4442,7 @@ empty parts black. How should Prism deliver graphics with transparency?
 edited alone. How should Studio show this, and put it right?
 
 **Answer (the recommended design, chosen 2026-12-27).**
+
 - **Detection.** Each member of a link that plays the same media has an
   anchor: where its source time zero falls on the timeline
   (`timeline_start − source_start / speed`). A picture clip and a sound
@@ -4460,6 +4468,7 @@ edited alone. How should Studio show this, and put it right?
 layouts, but no key could be changed. How should an editor rebind keys?
 
 **Answer (the recommended design, chosen 2026-12-27).**
+
 - **Change.** Each row of the Keyboard Shortcuts panel has Change. The
   row then asks for the new keys:
   - press them, with Ctrl/⌘ and/or Shift if wanted, to assign them;
@@ -4496,6 +4505,7 @@ attributes of the selected clips to their defaults. How should Prism do
 this?
 
 **Answer (the recommended design, chosen 2026-12-27).**
+
 - **Where.** Edit › Remove Attributes…, after Paste Attributes. It
   opens the Paste Attributes dialog in remove mode: the title is "Remove
   Attributes", and the same five check boxes (ticked as last used) read:
@@ -4527,10 +4537,11 @@ this?
 back, but nothing records why. What should Prism keep, and where?
 
 **Answer (the recommended design, chosen 2026-12-27).**
+
 - **A local report.** When Studio panics, on any thread, a plain-text
   report is written to "Crash Reports" in Studio's settings folder
   (beside `language.json`; `PRISM_CONFIG_DIR` moves it). The file is
-  named "Prism crash <UTC time>.txt" and holds:
+  named "Prism crash `<UTC time>`.txt" and holds:
   - the time (UTC), Prism's version, and the OS and architecture;
   - the thread, the panic message and the source location;
   - a backtrace.
@@ -4561,6 +4572,7 @@ known to work from inspection through editing to export, and how is
 that kept true?
 
 **Answer (the recommended design, chosen 2026-12-27).**
+
 - **The test.** A real-media test,
   `crates/prism-export/tests/source_formats.rs`, covers 17 formats. For
   each, it makes a two-second source of a known colour and a 1 kHz tone,
@@ -4595,6 +4607,7 @@ keep one take's picture and sound in sync on different tracks. How should
 grouping work?
 
 **Answer (the recommended design, chosen 2026-12-27).**
+
 - **Group and Ungroup.** Clip › Group (Ctrl/⌘ G) groups the selected
   clips, on any tracks including the same one. Clip › Ungroup
   (Ctrl/⌘ Shift G) dissolves the groups of the selected clips. Both are
@@ -4634,6 +4647,7 @@ anything moving combed in the preview and in exports. What should Prism
 do?
 
 **Answer (the recommended design, chosen 2026-12-27).**
+
 - **Inspection** reads FFmpeg's `field_order`. Upper field first is `tt`
   or `bt` (the field shown first is what matters); lower field first is
   `bb` or `tb`. `VideoMetadata::field_order` holds it, and inspecting a
@@ -4663,6 +4677,7 @@ do?
     "Interpret Footage: field order (#652)".
   - Field-rate (double-rate) deinterlacing.
   - Interlaced export.
+
 ## Track names (#629)
 
 **Question.** Tracks could be added, deleted, moved, locked and hidden,
@@ -4670,6 +4685,7 @@ but not named, and empty tracks piled up. What should naming and
 clearing tracks do?
 
 **Answer (the recommended design, chosen 2026-12-27).**
+
 - **Rename Track…** is on the track header's right-click menu, on the
   Sequence menu (for the selected track) and in the command launcher.
   - It opens the rename dialog with the current name.
@@ -4705,6 +4721,7 @@ be made taller, to see waveforms and thumbnails, or shorter, to fit many
 tracks?
 
 **Answer (the recommended design, chosen 2026-12-27).**
+
 - **One track.** Drag a track header's bottom edge (the pointer becomes
   a vertical resize arrow) to set that track's height, from 28 to 160
   points (default 40). The edge's screen-reader name is "Height of V1".
@@ -4736,6 +4753,7 @@ the recordings (metadata, thumbnails, playlists), and long takes are split
 across several files. How should Prism browse, import and copy a card?
 
 **Answer (approved 2026-12-27).**
+
 - **Card view.** Opening a camera card, or any folder inside one, in the
   Media Browser lists the card by recording instead of by file. The layouts
   read are Sony XAVC (`PRIVATE/M4ROOT/CLIP`), Sony XDCAM (`XDROOT/Clip`),
@@ -4789,12 +4807,14 @@ across several files. How should Prism browse, import and copy a card?
   card and checks the joined copy, the report and the skipped file.
 - **Not yet.** Panasonic P2 (picture and sound in separate files) and
   camera RAW formats; a second copy to another drive at the same time.
+
 ## Project Manager (#599)
 
 **Question.** How does a project, with everything it uses, get moved to
 another drive, archived or handed to someone else?
 
 **Answer (the recommended design, chosen 2026-12-27).**
+
 - **Where.** File › Project Manager… (also the Commands palette) opens a
   dialog. The collection goes in `<chosen folder>/<project> (Collected)/`
   with `Media/`, `Proxies/` and `LUTs/`, the new `<project>.prism` and
@@ -4845,6 +4865,7 @@ are silent. Editors play the sound under the playhead as you scrub. How
 should Prism?
 
 **Answer (approved 2026-12-27).**
+
 - **Bursts.** While paused, each move of the timeline ruler or the
   Program scrub bar plays 80 ms of sound from the playhead, in the move's
   direction: reversed when dragging left (the shuttle's rate-aware seek,
@@ -4881,6 +4902,7 @@ since the mix engine plays forward at normal speed (see "Faster
 shuttle"). Editors play sound while shuttling. How should Prism?
 
 **Answer (approved 2026-12-27).**
+
 - **Tape-style.** The playback session takes a rate with a seek
   (`PlaybackSession::seek_at_rate`, from 8× backward to 8× forward). Each
   output block then plays `|rate|` blocks of the mix: backward reverses
@@ -4919,6 +4941,7 @@ would make a project look different on each computer (see "Task 6 title
 rasterizer dependency"). How should people choose a font?
 
 **Answer (approved 2026-12-27).**
+
 - **Packaged families.** Prism packages four more families, in regular and
   bold, beside Inter: Montserrat (a wide geometric sans serif), Oswald
   (condensed), Merriweather (serif) and JetBrains Mono (fixed width). All
@@ -4958,6 +4981,7 @@ effect, for slowed music, and to match overcranked picture. Should Prism
 offer it, and where?
 
 **Answer (approved 2026-12-26).**
+
 - **The setting.** Each audio clip has Maintain Audio Pitch. It is on by
   default, which is the behaviour so far, and only clips where it is off
   are stored (schema v63).
@@ -5001,6 +5025,7 @@ by hand means scrubbing for every change of shot. Should Prism find the
 cuts, and what should it do with them?
 
 **Answer (approved 2026-12-26).**
+
 - **The command.** Clip › Detect Scene Cuts… (also on a video clip's
   right-click menu) opens a dialog:
   - **Sensitivity:** Low, Medium or High.
@@ -5053,6 +5078,7 @@ Other editors offer smoother options per clip (clip speed, question 4,
 left them as later quality options). Which, and where?
 
 **Answer (approved 2026-12-26).**
+
 - **The setting.** Each video clip has a Frame Sampling setting: Nearest
   Frame (the default, not stored), Frame Blend, or Optical Flow.
   - It is chosen in Clip › Speed/Duration with the speed, as one
@@ -5115,6 +5141,7 @@ a grade to a shape (brighten a face, cool the sky) is a common move. Can
 the GPU draw it?
 
 **Answer (approved 2026-12-26).**
+
 - **The split.** A mask over the whole layer (Mask or Path Mask that does
   not limit the next effect) only multiplies the layer's alpha by its
   coverage and leaves the colours alone. So a masked grade is a colour
@@ -5167,6 +5194,7 @@ adjustment layer's effects run on the composited stack as RGBA. Which more
 effects can a colour table carry there?
 
 **Answer (approved 2026-12-26).**
+
 - **Checked.** `crates/prism-export/tests/grades.rs` runs each effect with
   `FFmpeg` on opaque RGBA pictures, as the stack always is (a test pattern,
   gradients and colour bars), and
@@ -5200,6 +5228,7 @@ GPU only composites pictures it is given. Most adjustment layers are colour
 grades. Can those be drawn on the GPU?
 
 **Answer (approved 2026-12-26).**
+
 - **Which layers.** An adjustment clip whose enabled effects are all
   colour-only, as `prism_render::colour_table_start` defines them: Curves,
   Tone, Color Wheels, and Basic Color using only temperature and tint. Each
@@ -5267,6 +5296,7 @@ is about 2.9 times faster at 4K, but it was off by default and went back
 to off at every launch. Should it be the default?
 
 **Answer (approved 2026-12-26).**
+
 - **Studio.** Export › Render on GPU starts on. The choice is saved in
   `gpu.json`, beside View › GPU Rendering, so switching it off stays off.
   A file saved before #554 has no export choice and reads as on.
@@ -5310,6 +5340,7 @@ effects, as export draws it, and composited on the GPU like any layer.
 - Adjustment layers and nested sequences keep the CPU path.
 
 **Checked.**
+
 - A test sequence has a vignette keyed into a dissolve that starts
   between frames, plus a held half-size layer. GPU playback is within
   4.40 mean of the export at six frames: keyed, inside the dissolve and
@@ -5356,6 +5387,7 @@ otherwise start the next piece half a frame early. This affected transform
 keyframes as well as effect keyframes. Render on GPU was right all along.
 
 **Checked.**
+
 - The parity sequence was changed: V2 holds a frame, and V3 (keyframed
   motion) is remapped with a one-second freeze. V1's outgoing clip has a
   vignette keyed across it and into the push, and the title fades in and
@@ -5399,6 +5431,7 @@ the frames: Render on GPU export and the Program monitor's GPU playback.
   - Any other corner pin keeps it too, as does the standard export.
 
 **Checked.**
+
 - The map matches `perspective` byte for byte at 320x180, 321x179 and
   1280x720, for four pins.
 - A decoded layer pinned and padded by Prism matches the filter graph's
@@ -5416,6 +5449,7 @@ the frames: Render on GPU export and the Program monitor's GPU playback.
 
 **Question.** ADR-012 says Prism uses none of `FFmpeg`'s GPL-only filters,
 but two are in its graphs:
+
 - `eq`: Basic Color contrast and saturation, HSL Secondary brightness and
   Stylize gamma.
 - `perspective`: the corner pin, which planar tracking also drives.
@@ -5451,6 +5485,7 @@ same arithmetic, so that the output does not change:
 
 **Checked.** With a GPL build of `FFmpeg`, which still has both filters,
 the replacements give the same bytes:
+
 - `lutyuv` against `eq`: for yuv420p, yuv444p, RGBA and planar RGB input,
   across contrast, saturation, brightness and gamma.
 - `geq` against `perspective`: at 320x180, 321x179 and 1280x720, for four
@@ -5483,8 +5518,8 @@ pixel.
 
 **Part 1, checked.** The output is still the same bytes as `perspective` at
 320x180, 321x179 and 1280x720, for four pins. With `-filter_complex`, as
-exports run it, 30 frames at 1080p take 0.38 s each against 0.93 s for the
-#539 version. A single frame, which is what a keyframed pin's one-frame
+exports run it, 30 frames at 1080p take 0.38 s each against 0.93 s for
+the #539 version. A single frame, which is what a keyframed pin's one-frame
 segments and scrubbing decode, is no slower: 0.63–0.69 s against
 0.71–0.76 s.
 
@@ -5590,7 +5625,6 @@ Resolved 2026-12-27 (#584):
   render. Sequence › Delete Render Files empties it, and the project's
   Clean Cache removes rendered frames, in the background, with the other
   derived files; the cache status counts them.
-
 
 ## CLAP audio plugins
 
@@ -5877,6 +5911,7 @@ interlaced (#624). Files often say nothing, or the wrong thing. How can an
 editor correct them?
 
 **Answer (the recommended design, chosen 2026-12-27).**
+
 - **Opening it.** Right-click a source in the Project panel › Interpret
   Footage…, or use the command launcher for the selected source. A dialog
   offers:
@@ -5923,6 +5958,7 @@ menus, the Export panel, the Project panel and Keyboard Shortcuts. Where
 should an editor find them?
 
 **Answer (the recommended design, chosen 2026-12-27).**
+
 - **Opening it.** Edit › Preferences… (Ctrl/⌘ ,) and the command launcher
   open one window, with its sections on the left.
 - **General:** interface language and High Contrast.
@@ -5953,6 +5989,7 @@ Edit's panel groups, and pressing it in Colour jumped to Edit. How should
 it behave in the other workspaces?
 
 **Answer (the recommended design, chosen 2026-12-28).**
+
 - **Colour.** ` fills the Colour workspace with its focused group: Clip
   Grid, Colour Monitor, Colour controls or Timeline. Pressing ` again
   restores the layout.
