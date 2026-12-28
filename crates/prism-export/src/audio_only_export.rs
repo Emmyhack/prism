@@ -75,12 +75,21 @@ impl BasicMp4Exporter {
         }
         let loudness_report =
             super::loudness_export::write_report(options, loudness, &request.output)?;
+        drop(mix);
+        let stems = super::stems::write(
+            (&self.ffmpeg, &self.ffprobe),
+            project,
+            (sequence_id, duration),
+            (&request.output, options.stems),
+            cancellation,
+        )?;
         progress(100);
         Ok(SequenceExport {
             report,
             loudness,
             loudness_report,
             picture: super::PictureRenderer::Ffmpeg,
+            stems,
         })
     }
 }

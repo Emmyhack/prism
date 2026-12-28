@@ -31,6 +31,9 @@ fn main() -> ExitCode {
             if let Some(loudness) = export.loudness {
                 println!("{}", prism_cli::loudness_summary(&loudness));
             }
+            for stem in &export.stems {
+                println!("Stem: {}", stem.display());
+            }
             if let Some(path) = &export.loudness_report {
                 println!("Loudness report: {}", path.display());
             }

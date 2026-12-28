@@ -450,6 +450,8 @@ impl Studio {
             }
         });
         self.export_loudness(ui, busy);
+        // After the controls the tests reach by position.
+        self.export_stems(ui, busy);
         divider(ui);
         text(ui, &tr("Summary"), theme::bold(12.0), theme::TEXT_STRONG);
         let colour = if self.ui.get_can_export() {
@@ -516,6 +518,38 @@ impl Studio {
     }
 
     /// The loudness target and the Measure action.
+    /// Stems (`docs/QUESTIONS.md`, "Audio stems (#674)"): none, one WAV
+    /// per audio track, or one per submix bus, beside the output.
+    fn export_stems(&self, ui: &mut Ui, busy: bool) {
+        use prism_export::StemSet;
+        text(ui, &tr("Stems"), theme::bold(12.0), theme::TEXT_STRONG);
+        let mut chosen = self.ui.export_stems();
+        ui.add_enabled_ui(!busy, |ui| {
+            ui.horizontal(|ui| {
+                for (set, label) in [
+                    (StemSet::None, en("No Stems")),
+                    (StemSet::Tracks, en("Per Track")),
+                    (StemSet::Submixes, en("Per Submix")),
+                ] {
+                    ui.radio_value(&mut chosen, set, tr(label).into_owned());
+                }
+            });
+        });
+        if chosen != self.ui.export_stems() {
+            self.ui.set_export_stems(chosen);
+        }
+        if chosen != StemSet::None {
+            text(
+                ui,
+                &tr(
+                    "Each stem is a 24-bit WAV beside the export, named after it, taken before loudness normalisation.",
+                ),
+                theme::font(11.0),
+                theme::text_faint(),
+            );
+        }
+    }
+
     fn export_loudness(&self, ui: &mut Ui, busy: bool) {
         use super::super::loudness_ui::{CUSTOM, MEASURING, TARGETS, chosen_target};
         text(ui, &tr("Loudness"), theme::bold(12.0), theme::TEXT_STRONG);

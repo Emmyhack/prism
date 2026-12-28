@@ -94,6 +94,30 @@ impl MixAudioFile {
         temporary_output: &Path,
         cancellation: Option<&ExportCancellation>,
     ) -> Result<Self, ExportError> {
+        Self::render_tracks(
+            tools,
+            project,
+            (sequence_id, &[track]),
+            duration,
+            temporary_output,
+            cancellation,
+        )?
+        .ok_or(ExportError::EmptyPlan)
+    }
+
+    /// Renders only `tracks` of the sequence (other audio tracks muted,
+    /// solos cleared) through the shared mix, as single-track exports and
+    /// stems (#674) do; `None` when nothing in them is audible. A ducking
+    /// track still ducks under the unmuted voice tracks, and a submix bus
+    /// still shapes the tracks it carries.
+    pub(super) fn render_tracks(
+        tools: (&Path, &Path),
+        project: &Project,
+        (sequence_id, tracks): (SequenceId, &[prism_core::TrackId]),
+        duration: RationalTime,
+        temporary_output: &Path,
+        cancellation: Option<&ExportCancellation>,
+    ) -> Result<Option<Self>, ExportError> {
         let mut isolated = project.clone();
         let sequence = isolated
             .sequences
@@ -101,11 +125,13 @@ impl MixAudioFile {
             .ok_or(ExportError::SequenceNotFound)?;
         // A ducking track keeps hearing the voice tracks: they stay in the
         // mix with their faders down, since ducking listens before faders.
-        let ducks = project.track_audio(track).ducking.is_some();
+        let ducks = tracks
+            .iter()
+            .any(|track| project.track_audio(*track).ducking.is_some());
         let mut audio_tracks = Vec::new();
         for candidate in &mut sequence.tracks {
             if candidate.kind == prism_project::TrackKind::Audio {
-                let silenced = candidate.id != track;
+                let silenced = !tracks.contains(&candidate.id);
                 let keyed = silenced && ducks && project.track_audio(candidate.id).voice;
                 candidate.muted |= silenced && !keyed;
                 audio_tracks.push((candidate.id, keyed));
@@ -129,8 +155,7 @@ impl MixAudioFile {
             duration,
             temporary_output,
             cancellation,
-        )?
-        .ok_or(ExportError::EmptyPlan)
+        )
     }
 }
 

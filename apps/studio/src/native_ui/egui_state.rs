@@ -193,6 +193,7 @@ struct Properties {
     export_loudness_limiter: Cell<bool>,
     export_render_on_gpu: Cell<bool>,
     export_alpha: Cell<bool>,
+    export_stems: Cell<prism_export::StemSet>,
     interpret_open: Cell<bool>,
     interpret_choice: Cell<i32>,
     interpret_aspect_choice: Cell<i32>,
@@ -592,6 +593,7 @@ impl PrismStudio {
                 export_loudness_limiter: Cell::new(false),
                 export_render_on_gpu: Cell::new(true),
                 export_alpha: Cell::new(false),
+                export_stems: Cell::new(prism_export::StemSet::None),
                 interpret_open: Cell::new(false),
                 interpret_choice: Cell::new(0),
                 interpret_aspect_choice: Cell::new(0),
@@ -1154,6 +1156,9 @@ impl PrismStudio {
     /// Keep Transparency for `ProRes` 4444 exports (#648); off by default.
     pub(super) fn export_alpha(&self) -> bool { self.0.properties.export_alpha.get() }
     pub(super) fn set_export_alpha(&self, value: bool) { self.0.properties.export_alpha.set(value); }
+    /// Stems written beside the export (#674).
+    pub(super) fn export_stems(&self) -> prism_export::StemSet { self.0.properties.export_stems.get() }
+    pub(super) fn set_export_stems(&self, value: prism_export::StemSet) { self.0.properties.export_stems.set(value); }
     /// Interpret Footage (#652): the dialog and its chosen field order.
     pub(super) fn get_interpret_open(&self) -> bool { self.0.properties.interpret_open.get() }
     pub(super) fn set_interpret_open(&self, value: bool) { self.0.properties.interpret_open.set(value); }

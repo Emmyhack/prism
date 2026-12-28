@@ -1206,7 +1206,19 @@ impl NativeExportRuntime {
             // Only the formats that can carry it (#648).
             alpha: ui.export_alpha() && prism_export::supports_alpha(format),
             format,
+            stems: ui.export_stems(),
         };
+        // No stem may replace a file (#674).
+        if let Some(stem) = project.active_sequence().and_then(|sequence| {
+            prism_export::stems(&project, sequence.id, &output, options.stems)
+                .into_iter()
+                .find(|stem| stem.path.exists())
+        }) {
+            return Err(format!(
+                "{} already exists; choose a new output name",
+                stem.path.display()
+            ));
+        }
         let report = prism_export::loudness_report_path(&output);
         if options.loudness_report && options.loudness.is_some() && report.exists() {
             return Err(format!(

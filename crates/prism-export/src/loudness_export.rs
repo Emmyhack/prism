@@ -175,6 +175,9 @@ pub struct SequenceExportOptions {
     /// 4444 exports (#648)"): what no clip covers is clear. `ProRes` 4444
     /// and 4444 XQ only; off by default.
     pub alpha: bool,
+    /// Stems to write beside the output (`docs/QUESTIONS.md`, "Audio
+    /// stems (#674)"); none by default.
+    pub stems: super::StemSet,
 }
 
 /// A finished sequence export.
@@ -188,6 +191,8 @@ pub struct SequenceExport {
     pub loudness_report: Option<PathBuf>,
     /// How the picture was composited.
     pub picture: super::PictureRenderer,
+    /// The stems written beside the output (#674), if any were asked for.
+    pub stems: Vec<std::path::PathBuf>,
 }
 
 /// Where the loudness report for `output` goes: the same name with

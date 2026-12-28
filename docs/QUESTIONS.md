@@ -6303,3 +6303,51 @@ interpreted source?
   - Undo brings back two seconds and the mark at one second.
   - Mutations that skip the length conversion in the decode reply, or in
     edit limits, each fail it.
+
+## Audio stems (#674)
+
+**Question.** Prism's mix is stereo, and an export wrote one mix. Delivery
+specs and outside mixers often ask for stems: each track's or each bus's
+part of the mix as its own file, such as dialogue, music and effects. How
+should an export provide them?
+
+**Answer (the recommended design, chosen 2026-12-28).**
+- **One option.** Stems: No Stems (the default), Per Track or Per
+  Submix. It is a Stems section of the Export panel, after Loudness, and
+  `export-sequence --stems tracks|submixes`.
+- **Per Track:** one stem for each audio track heard in the master:
+  unmuted, with clips, and soloed when any track is soloed. Each is named
+  `A1`, or `A1 Dialogue` for a named track.
+- **Per Submix:** one stem for each submix bus carrying heard tracks,
+  named after the bus, plus `Master` for tracks that feed the master
+  directly.
+- **Rendering.** Each stem is rendered by the shared mix with every other
+  track silenced (`render_tracks`, which single-track exports now share).
+  So clip and track effects, automation, ducking (a ducked track still
+  hears its voice tracks) and the bus a track feeds all shape it exactly
+  as in the master.
+- **Files.**
+  - Each stem is a 24-bit, 48 kHz stereo WAV beside the output, named
+    `<output name> <stem name>.wav`.
+  - Characters unsafe in file names become `-`, and repeated names are
+    numbered.
+  - Every stem lasts the whole sequence, and one with nothing audible is
+    written as silence, so all stems line up with the master.
+- **Before loudness normalisation.** Stems keep their mixed levels.
+- **Never replace a file.** The export refuses before any work when a stem
+  file exists, in Studio and in the CLI, as for caption files.
+- **Out of scope:** surround (5.1) mixing and stems as extra streams
+  inside the video file.
+- **Tests.**
+  - The real-media test uses three tracks carrying 440 Hz, 1 kHz and
+    3 kHz, measured with the Goertzel algorithm. Per-track stems are
+    named `film A1 Dialogue.wav`, `film A2.wav` and `film A3.wav`; each
+    holds only its own tone, as 24-bit 48 kHz stereo for the full two
+    seconds.
+  - A second export to the same name is refused with nothing written.
+  - Per submix, with A3 muted, `Music` holds 1 kHz alone and `Master`
+    holds 440 Hz.
+  - The test fails when stems render every track.
+  - Unit tests cover naming, unheard and empty tracks, and bus grouping.
+  - A Studio test clicks each choice in the Export panel, and CLI tests
+    parse `--stems`.

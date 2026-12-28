@@ -353,6 +353,30 @@ fn render_on_gpu_is_offered_for_pictures_and_on_by_default() -> TestResult {
     Ok(())
 }
 
+/// Stems (#674): none by default; one per track or per submix bus, chosen
+/// in the Export panel's Audio section, which then says where they go.
+#[test]
+fn export_offers_stems_per_track_or_submix() -> TestResult {
+    let studio = studio()?;
+    studio.ui.set_active_workspace("EXPORT".into());
+    // Tall enough that the Audio choices need no scrolling.
+    let mut screen = Offscreen::new(1440, 1300, 2.0)?;
+    screen.enable_accessibility();
+    let image = settle(&mut screen, &studio, 3)?;
+    snapshot(&image, "EXPORT-STEMS");
+    assert_eq!(studio.ui.export_stems(), prism_export::StemSet::None);
+    for (label, set) in [
+        ("Per Track", prism_export::StemSet::Tracks),
+        ("Per Submix", prism_export::StemSet::Submixes),
+        ("No Stems", prism_export::StemSet::None),
+    ] {
+        let choice = screen.accessible_centre(label).ok_or(label)?;
+        click(&mut screen, &studio, choice.x, choice.y - MENU)?;
+        assert_eq!(studio.ui.export_stems(), set, "{label}");
+    }
+    Ok(())
+}
+
 #[test]
 fn keep_transparency_is_offered_only_for_prores_4444() -> TestResult {
     let studio = studio()?;
