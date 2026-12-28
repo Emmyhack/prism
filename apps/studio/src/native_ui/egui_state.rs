@@ -159,6 +159,7 @@ struct Properties {
     linked_selection: RefCell<bool>,
     floating_panels: RefCell<Vec<crate::view_preferences::FloatingPanel>>,
     moved_panels: RefCell<std::collections::BTreeMap<String, String>>,
+    panel_order: RefCell<Vec<String>>,
     tracks: RefCell<ModelRc<TrackItem>>,
     video_track_count: RefCell<i32>,
     track_targets: RefCell<SharedString>,
@@ -554,6 +555,7 @@ impl PrismStudio {
                 linked_selection: RefCell::new(true),
                 floating_panels: RefCell::new(Vec::new()),
                 moved_panels: RefCell::new(std::collections::BTreeMap::new()),
+                panel_order: RefCell::new(Vec::new()),
                 tracks: RefCell::new(Default::default()),
                 video_track_count: RefCell::new(Default::default()),
                 track_targets: RefCell::new(Default::default()),
@@ -1056,6 +1058,9 @@ impl PrismStudio {
     /// Panels moved out of their home group (#662), by tab ID, to `upper` or `lower`.
     pub fn get_moved_panels(&self) -> std::collections::BTreeMap<String, String> { self.0.properties.moved_panels.borrow().clone() }
     pub fn set_moved_panels(&self, value: std::collections::BTreeMap<String, String>) { *self.0.properties.moved_panels.borrow_mut() = value; }
+    /// Panels in the order arranged by dragging tabs (#666); empty for the default order.
+    pub fn get_panel_order(&self) -> Vec<String> { self.0.properties.panel_order.borrow().clone() }
+    pub fn set_panel_order(&self, value: Vec<String>) { *self.0.properties.panel_order.borrow_mut() = value; }
     pub fn set_extend_selection(&self, value: bool) { *self.0.properties.extend_selection.borrow_mut() = value; }
     pub fn get_tracks(&self) -> ModelRc<TrackItem> { self.0.properties.tracks.borrow().clone() }
     pub fn set_tracks(&self, value: ModelRc<TrackItem>) { *self.0.properties.tracks.borrow_mut() = value; }

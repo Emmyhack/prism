@@ -6127,6 +6127,40 @@ between groups?
     returns the mixer.
   - The test fails when drops are ignored.
 - **Not yet.**
-  - Reordering tabs within a group.
+  - ~~Reordering tabs within a group.~~ Done: see "Reordering panel tabs
+    (#666)".
   - Splitting a group, or making new groups.
   - Floating the Project group's panels.
+
+## Reordering panel tabs (#666)
+
+**Question.** Tabs could move between the Source and Project groups
+(#662) but not within one, and a panel moved into a group always joined at
+the end. How should editors arrange tabs in the order they use them?
+
+**Answer (the recommended design, chosen 2026-12-28).**
+- **Along a strip.** Drag a tab along its own group's tab strip to
+  reorder it. A violet bar shows where it will land, between two tabs:
+  before the first other tab whose middle is past the pointer, or at the
+  end.
+- **Into a place.** Dropping on the other group's tab strip puts the
+  panel at that place, with the same bar. Dropping on the other group's
+  body adds it at the end, as before.
+- **Anchors stay first.** The Source monitor and the Project panel lead
+  their groups and cannot be passed.
+- **Saved with the workspace** as one list of panel IDs in order
+  (`panelOrder`). It is empty until something is reordered, so the
+  default order is unchanged, and each panel appears at most once. Panels
+  the list does not name keep their default place. Window › Reset Panel
+  Groups also restores the default order.
+- **Tests.**
+  - The offscreen window test drags with the real pointer. Timecode goes
+    from the end of the Source group to just before Effect Controls, and
+    stays after the anchor.
+  - Effects goes from the Project group to just before Scopes; a
+    mid-drag snapshot shows the bar there and the group outlined.
+  - The saved workspace keeps the order, and Reset Panel Groups puts
+    Timecode back after Sound.
+  - The test fails when drop positions are ignored.
+  - Unit tests cover placing before a tab, at a group's end, a moved-in
+    panel, no-change drops storing nothing, and refused orders.
