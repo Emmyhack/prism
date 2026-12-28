@@ -90,18 +90,56 @@ struct GridClip {
 impl Studio {
     /// Colour mode's screen.
     pub(super) fn colour_mode(&self, ui: &mut Ui) {
+        if self.colour_maximized(ui) {
+            return;
+        }
         let layout = colour_layout(ui.max_rect());
         self.probe.borrow_mut().program = Some(layout.monitor);
         self.clip_grid_group(ui, layout.grid);
         self.colour_monitor_group(ui, layout.monitor);
+        self.colour_controls_group(ui, layout.controls);
+        self.timeline_group(ui, layout.timeline);
+    }
+
+    /// Draws only Colour's maximized group across the workspace (#654).
+    /// Returns whether a group is maximized.
+    fn colour_maximized(&self, ui: &mut Ui) -> bool {
+        let full = ui.max_rect().shrink(GAP);
+        match crate::native_ui::panel_focus::maximized_in(&self.ui, "COLOUR").as_str() {
+            "clip_grid" => self.clip_grid_group(ui, full),
+            "program" => {
+                self.probe.borrow_mut().program = Some(full);
+                self.colour_monitor_group(ui, full);
+            }
+            "colour_controls" => self.colour_controls_group(ui, full),
+            "timeline" => self.timeline_group(ui, full),
+            _ => return false,
+        }
+        #[cfg(test)]
+        {
+            self.probe.borrow_mut().maximized = Some(full);
+        }
+        true
+    }
+
+    /// The Colour controls' group; its tab focuses it.
+    fn colour_controls_group(&self, ui: &mut Ui, rect: Rect) {
         let tabs = [Tab {
             id: ident("Colour"),
             label: tr("Colour").into_owned(),
             hint: en("Grade the selected clip"),
         }];
-        let (_, body) = panel_group(ui, layout.controls, &tabs, "Colour", false);
+        let (clicked, body) = panel_group(
+            ui,
+            rect,
+            &tabs,
+            "Colour",
+            self.ui.get_focused_panel().as_str() == "colour_controls",
+        );
+        if clicked.is_some() {
+            self.ui.set_focused_panel("colour_controls".into());
+        }
         self.colour_panel(ui, body);
-        self.timeline_group(ui, layout.timeline);
     }
 
     /// The sequence's video clips in time order, then by track.
@@ -155,7 +193,16 @@ impl Studio {
             label: tr_with("Clip Grid ({})", &clips.len().to_string()),
             hint: en("The sequence's video clips in order"),
         }];
-        let (_, body) = panel_group(ui, rect, &tabs, "Clip Grid", false);
+        let (clicked, body) = panel_group(
+            ui,
+            rect,
+            &tabs,
+            "Clip Grid",
+            self.ui.get_focused_panel().as_str() == "clip_grid",
+        );
+        if clicked.is_some() {
+            self.ui.set_focused_panel("clip_grid".into());
+        }
         if clips.is_empty() {
             ui.painter().text(
                 body.center(),
