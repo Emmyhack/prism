@@ -6073,3 +6073,56 @@ a file that states it wrongly or not at all?
   - Program monitor overlays drawn in source pixels (crop handles,
     masks) still use the stored width.
   - Overriding the frame rate.
+
+## Dragging tabs between panel groups (#662)
+
+**Question.** In the Edit workspace each panel group had a fixed set of
+tabs:
+- the Source group: Effect Controls, the mixers, Colour, Scopes and the
+  other inspector panels;
+- the Project group: Markers, Effects, Metadata, History and the other
+  browser panels.
+
+An editor could not, for example, put Effects beside Effect Controls, or
+the Audio Track Mixer under the Project panel. How should panels move
+between groups?
+
+**Answer (the recommended design, chosen 2026-12-28).**
+- **Dragging.** Drag a tab onto the other group, either its tabs or its
+  body, to move the panel there. It joins that group's tabs, in front
+  and focused. Dropping it back on its home group returns it.
+  - While dragging, the tab's name follows the pointer and the group
+    under it is outlined in violet.
+- **What moves.** The Source monitor and the Project (media) panel anchor
+  their groups and do not move. Every other panel of either group can
+  move, including those shown only on demand (Media Browser, Graphics,
+  Audio Clip Mixer, Properties, Reference Monitor, Keyboard Shortcuts).
+- **Existing ways in still work.** Menus, Shift+1 to Shift+9 and
+  commands still name a panel by its home group's front tab. Each frame,
+  a panel named that way but now sitting in the other group is brought
+  forward there instead.
+- **Saving.** Moves are saved with the workspace, like floating panels.
+  Only panels away from their home group are stored. Window › Reset Panel
+  Groups returns every panel home.
+- **Two bugs fixed on the way.**
+  - Saving a workspace refused a Project group showing Events, Sequence
+    Index, Prism Stock or Libraries, because the check's list of tabs had
+    fallen behind. The check now accepts any panel either group can show.
+  - In a crowded group, a panel brought forward at the end of the tab
+    strip (the Media Browser, Graphics, or a panel moved in) was not drawn
+    at all. Now the earliest tabs after the group's anchor give way until
+    the front tab fits.
+- **Tests.**
+  - The offscreen window test drags with the real pointer. Effects goes
+    to the Source group, and its name follows the pointer while the
+    group is outlined. The Audio Track Mixer goes onto the Project
+    group's body.
+  - The mixer's focus command finds it in the Project group, and the
+    saved workspace keeps both moves.
+  - Dragging Effects home stores nothing for it, and Reset Panel Groups
+    returns the mixer.
+  - The test fails when drops are ignored.
+- **Not yet.**
+  - Reordering tabs within a group.
+  - Splitting a group, or making new groups.
+  - Floating the Project group's panels.

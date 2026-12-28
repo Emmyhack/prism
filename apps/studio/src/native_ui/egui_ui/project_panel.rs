@@ -2,7 +2,7 @@
 //! Effects, Info, History and Progress. Media, Markers, Info and History are
 //! here; Captions, Effects and Progress in `project_panel_more.rs`.
 
-use super::panels::{Tab, panel_group};
+use super::panels::panel_group;
 use super::widgets::{Action, empty_state, field, text_elided};
 use super::{Studio, theme};
 use crate::i18n::{en, ident, tr, tr_args, tr_with};
@@ -197,7 +197,7 @@ impl Studio {
 }
 
 /// (id, label, hint) of the browser tabs after the Project tab.
-const BROWSER_TABS: [(&str, &str, &str); 12] = [
+pub(super) const BROWSER_TABS: [(&str, &str, &str); 12] = [
     (ident("Markers"), en("Markers"), en("Sequence markers")),
     (
         ident("Captions"),
@@ -254,36 +254,8 @@ const BROWSER_TABS: [(&str, &str, &str); 12] = [
 
 impl Studio {
     pub(super) fn project_group(&self, ui: &mut Ui, rect: Rect) {
-        let project = if self.ui.get_has_project() {
-            self.ui.get_project_name().to_string()
-        } else {
-            tr("Untitled").into_owned()
-        };
-        let mut tabs = vec![Tab {
-            id: ident("Media"),
-            label: tr_with("Project: {}", &project),
-            hint: en("Media in this project"),
-        }];
-        tabs.extend(BROWSER_TABS.iter().map(|&(id, label, hint)| Tab {
-            id,
-            label: tr(label).into_owned(),
-            hint,
-        }));
-        let current = self.ui.get_browser_tab().to_string();
-        if current == "Media Browser" {
-            tabs.push(Tab {
-                id: ident("Media Browser"),
-                label: tr("Media Browser").into_owned(),
-                hint: en("Browse folders and import media"),
-            });
-        }
-        if current == "Graphics" {
-            tabs.push(Tab {
-                id: ident("Graphics"),
-                label: tr("Graphics").into_owned(),
-                hint: en("Sequence title overlays"),
-            });
-        }
+        let current = self.lower_panel();
+        let tabs = self.group_tabs("lower", &current);
         let (clicked, body) = panel_group(
             ui,
             rect,
@@ -295,27 +267,12 @@ impl Studio {
             self.ui.set_focused_panel("lower".into());
             self.ui.set_browser_tab(id.into());
         }
+        self.take_panel_drop(ui, rect, "lower");
         let mut panel = ui.new_child(egui::UiBuilder::new().max_rect(body));
-        match current.as_str() {
-            "Media" => self.media_list(&mut panel, body),
-            "Media Browser" => self.media_browser(&mut panel, body),
-            "Markers" => self.markers_list(&mut panel, body),
-            "Captions" => self.captions_list(&mut panel, body),
-            "Graphics" => self.graphics_panel(&mut panel, body),
-            "Text" => self.text_panel(&mut panel, body),
-            "Effects" => self.effects_browser(&mut panel, body),
-            "Metadata" => self.metadata_panel(&mut panel, body),
-            "Info" => self.project_info(&mut panel, body),
-            "History" => self.history_list(&mut panel, body),
-            "Events" => self.events_list(&mut panel, body),
-            "Sequence Index" => self.sequence_index(&mut panel, body),
-            "Prism Stock" => self.prism_stock(&mut panel, body),
-            "Libraries" => self.shared_libraries(&mut panel, body),
-            _ => self.jobs(&mut panel, body),
-        }
+        self.draw_panel(&mut panel, &current, body);
     }
 
-    fn media_list(&self, ui: &mut Ui, body: Rect) {
+    pub(super) fn media_list(&self, ui: &mut Ui, body: Rect) {
         let cards = self.ui.get_media_cards();
         let count = self.ui.get_media_count();
         let bar = Rect::from_min_size(body.min, vec2(body.width(), 34.0));
@@ -703,7 +660,7 @@ impl Studio {
         }
     }
 
-    fn project_info(&self, ui: &mut Ui, body: Rect) {
+    pub(super) fn project_info(&self, ui: &mut Ui, body: Rect) {
         let mut ui = ui.new_child(egui::UiBuilder::new().max_rect(body.shrink(10.0)));
         ui.spacing_mut().item_spacing.y = 6.0;
         let wrap = |ui: &mut Ui, text: &str, size: f32, colour: Color32| {
@@ -758,7 +715,7 @@ impl Studio {
         }
     }
 
-    fn history_list(&self, ui: &mut Ui, body: Rect) {
+    pub(super) fn history_list(&self, ui: &mut Ui, body: Rect) {
         let items = self.ui.get_history_items();
         let footer = Rect::from_min_max(pos2(body.left(), body.bottom() - 32.0), body.max);
         let list = Rect::from_min_max(body.min, pos2(body.right(), footer.top() - 1.0));
@@ -853,7 +810,7 @@ impl Studio {
         }
     }
 
-    fn events_list(&self, ui: &mut Ui, body: Rect) {
+    pub(super) fn events_list(&self, ui: &mut Ui, body: Rect) {
         let rows = self.ui.get_event_items();
         let footer = Rect::from_min_max(pos2(body.left(), body.bottom() - 32.0), body.max);
         let list = Rect::from_min_max(body.min, pos2(body.right(), footer.top() - 1.0));
@@ -915,7 +872,7 @@ impl Studio {
         }
     }
 
-    fn sequence_index(&self, ui: &mut Ui, body: Rect) {
+    pub(super) fn sequence_index(&self, ui: &mut Ui, body: Rect) {
         use crate::native_ui::active_sequence::ActiveSequence;
         let project = self.runtime.project.borrow();
         let Some(sequence) = project.as_ref().and_then(ActiveSequence::active_sequence) else {

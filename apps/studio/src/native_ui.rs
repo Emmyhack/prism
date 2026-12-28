@@ -1134,6 +1134,7 @@ fn capture_view(ui: &PrismStudio) -> ViewPreferences {
         snapping: ui.get_snap_enabled(),
         linked_selection: ui.get_linked_selection(),
         floating_panels: ui.get_floating_panels(),
+        moved_panels: ui.get_moved_panels(),
         show_work_area: ui.show_work_area(),
         show_program_captions: ui.show_program_captions(),
         caption_size: ui.caption_size() as u8,
@@ -1193,6 +1194,7 @@ fn apply_view(ui: &PrismStudio, view: &ViewPreferences) {
     ui.set_snap_enabled(view.snapping);
     ui.set_linked_selection(view.linked_selection);
     ui.set_floating_panels(view.floating_panels.clone());
+    ui.set_moved_panels(view.moved_panels.clone());
     ui.set_show_work_area(view.show_work_area);
     ui.set_show_program_captions(view.show_program_captions);
     ui.set_caption_size(view.caption_size);
@@ -1270,6 +1272,9 @@ mod one_side;
 #[cfg(test)]
 mod one_side_tests;
 mod panel_focus;
+pub(crate) mod panel_groups;
+#[cfg(test)]
+mod panel_groups_tests;
 mod paste_attributes;
 pub(crate) mod preferences;
 mod project_manager;

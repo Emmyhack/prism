@@ -49,6 +49,7 @@ mod offscreen;
 mod overlays;
 #[cfg(test)]
 mod panel_focus_tests;
+mod panel_tabs;
 mod panels;
 mod preferences;
 pub(super) mod probe;

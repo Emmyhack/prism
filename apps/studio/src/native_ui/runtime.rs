@@ -810,6 +810,11 @@ impl NativeExportRuntime {
                 Ok(())
             }
             "window.dock_all" => super::floating_panels::dock_all(ui),
+            "window.reset_panel_groups" => {
+                super::panel_groups::reset(ui);
+                ui.set_feedback("Every panel is back in its home group".into());
+                Ok(())
+            }
             "edit.preferences" => {
                 ui.set_preferences_open(true);
                 Ok(())

@@ -6,6 +6,70 @@ use super::widgets::{set_context_help, text_elided};
 use crate::i18n::tr;
 use egui::{Color32, Rect, Sense, Stroke, StrokeKind, Ui, pos2, vec2};
 
+/// A tab being dragged to another group (#662): its panel and label.
+#[derive(Clone, Debug)]
+pub(super) struct TabDrag {
+    pub(super) id: String,
+    pub(super) label: String,
+}
+
+/// Where a dragged tab was let go over a group other than its own, for
+/// that group to act on after drawing.
+#[derive(Clone, Debug)]
+struct TabDrop {
+    id: String,
+    label: String,
+    group: Rect,
+}
+
+/// The panel (ID and label) whose tab was dropped on the group drawn in
+/// `group` this frame, if any.
+pub(super) fn take_drop(ctx: &egui::Context, group: Rect) -> Option<(String, String)> {
+    let key = egui::Id::new("prism-tab-drop");
+    let dropped = ctx.data(|data| data.get_temp::<TabDrop>(key))?;
+    if dropped.group != group {
+        return None;
+    }
+    ctx.data_mut(|data| data.remove::<TabDrop>(key));
+    Some((dropped.id, dropped.label))
+}
+
+/// While a tab is dragged over this group from another: a violet outline,
+/// and on release the drop for [`take_drop`].
+fn drop_target(ui: &Ui, rect: Rect, tabs: &[Tab<'_>]) {
+    let Some(dragged) = egui::DragAndDrop::payload::<TabDrag>(ui.ctx()) else {
+        return;
+    };
+    if tabs.iter().any(|tab| tab.id == dragged.id) {
+        return;
+    }
+    let over = ui
+        .ctx()
+        .pointer_latest_pos()
+        .is_some_and(|pointer| rect.contains(pointer));
+    if !over {
+        return;
+    }
+    ui.painter().rect_stroke(
+        rect.shrink(1.0),
+        3.0,
+        Stroke::new(2.0, theme::ACCENT),
+        StrokeKind::Inside,
+    );
+    if ui.input(|input| input.pointer.any_released()) {
+        ui.ctx().data_mut(|data| {
+            data.insert_temp(
+                egui::Id::new("prism-tab-drop"),
+                TabDrop {
+                    id: dragged.id.clone(),
+                    label: dragged.label.clone(),
+                    group: rect,
+                },
+            );
+        });
+    }
+}
+
 /// Height of a group's tab strip.
 pub(super) const TAB_STRIP: f32 = 30.0;
 
@@ -14,6 +78,33 @@ pub(super) struct Tab<'a> {
     pub(super) id: &'a str,
     pub(super) label: String,
     pub(super) hint: &'a str,
+}
+
+/// Which of tabs `widths` wide are drawn in `room`: all, except that when
+/// the front tab (`active`) would fall past the end, the earliest tabs
+/// after the first (the group's anchor) give way until it fits. Without
+/// this, a panel brought forward at the end of a crowded group (the Media
+/// Browser, Graphics, or a panel moved in, #662) was not drawn.
+fn shown_tabs(widths: &[f32], active: Option<usize>, room: f32) -> Vec<bool> {
+    let mut shown = vec![true; widths.len()];
+    let Some(active) = active else {
+        return shown;
+    };
+    let end = |shown: &[bool]| -> f32 {
+        widths
+            .iter()
+            .zip(shown)
+            .take(active + 1)
+            .filter(|(_, shown)| **shown)
+            .map(|(width, _)| width)
+            .sum()
+    };
+    let mut next = 1;
+    while next < active && end(&shown) > room {
+        shown[next] = false;
+        next += 1;
+    }
+    shown
 }
 
 /// Draws a panel group in `rect` with `tabs`, `current` in front. Returns the
@@ -59,13 +150,23 @@ pub(super) fn panel_group(
         .collect();
     let total: f32 = natural.iter().sum();
     let room = strip.width() - 8.0;
-    for (tab, natural) in tabs.iter().zip(natural) {
+    let widths: Vec<f32> = tabs
+        .iter()
+        .zip(&natural)
+        .map(|(tab, natural)| {
+            if total > room && tab.id != current {
+                natural.min(58.0)
+            } else {
+                *natural
+            }
+        })
+        .collect();
+    let shown = shown_tabs(&widths, tabs.iter().position(|tab| tab.id == current), room);
+    for ((tab, width), shown) in tabs.iter().zip(widths).zip(shown) {
+        if !shown {
+            continue;
+        }
         let active = tab.id == current;
-        let width = if total > room && !active {
-            natural.min(58.0)
-        } else {
-            natural
-        };
         let tab_rect = Rect::from_min_size(pos2(x, strip.top()), vec2(width, TAB_STRIP));
         x += width;
         // Tabs that do not fit are clipped, and cannot be clicked.
@@ -92,8 +193,42 @@ pub(super) fn panel_group(
             StrokeKind::Inside,
         );
     }
+    drop_target(ui, rect, tabs);
     let body = Rect::from_min_max(pos2(rect.left(), strip.bottom()), rect.max);
     (clicked, body)
+}
+
+/// Starts a tab's drag, and while it lasts draws its name at the pointer.
+fn drag_tab(ui: &Ui, response: &egui::Response, tab: &Tab<'_>) {
+    if response.drag_started() {
+        egui::DragAndDrop::set_payload(
+            ui.ctx(),
+            TabDrag {
+                id: tab.id.to_owned(),
+                label: tab.label.clone(),
+            },
+        );
+    }
+    if !response.dragged() {
+        return;
+    }
+    let Some(at) = ui.ctx().pointer_latest_pos() else {
+        return;
+    };
+    let painter = ui.ctx().layer_painter(egui::LayerId::new(
+        egui::Order::Tooltip,
+        egui::Id::new("prism-tab-ghost"),
+    ));
+    let galley = painter.layout_no_wrap(tab.label.clone(), theme::bold(12.0), theme::TEXT_STRONG);
+    let ghost = Rect::from_min_size(at + vec2(12.0, 8.0), galley.size() + vec2(20.0, 10.0));
+    painter.rect_filled(ghost, 3.0, theme::HEADER);
+    painter.rect_stroke(
+        ghost,
+        3.0,
+        Stroke::new(1.0, theme::ACCENT),
+        StrokeKind::Inside,
+    );
+    painter.galley(ghost.min + vec2(10.0, 5.0), galley, theme::TEXT_STRONG);
 }
 
 /// One tab of a group, centred or elided to fit; true when clicked.
@@ -106,11 +241,20 @@ pub(super) fn draw_tab(
     focused: bool,
 ) -> bool {
     let width = tab_rect.width();
+    // Movable panels' tabs drag to the other group (#662).
+    let movable = crate::native_ui::panel_groups::movable(tab.id);
     let response = ui.interact(
         tab_rect,
         ui.id().with(("tab", tab.id, tab_rect.min.x.to_bits())),
-        Sense::click(),
+        if movable {
+            Sense::click_and_drag()
+        } else {
+            Sense::click()
+        },
     );
+    if movable {
+        drag_tab(ui, &response, tab);
+    }
     // Screen readers name each tab and say which is in front.
     response.widget_info(|| {
         egui::WidgetInfo::selected(egui::WidgetType::SelectableLabel, true, active, &tab.label)
@@ -267,5 +411,23 @@ impl ScrubBar<'_> {
             return Some(((pos.x - rect.left()) / rect.width()).clamp(0.0, 1.0));
         }
         None
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::shown_tabs;
+
+    #[test]
+    fn the_front_tab_is_always_drawn() {
+        // Fits: everything shows.
+        assert_eq!(shown_tabs(&[50.0, 50.0, 50.0], Some(2), 200.0), [true; 3]);
+        // The front tab at the end of a crowded strip pushes out the
+        // earliest tabs after the anchor, never the anchor.
+        assert_eq!(
+            shown_tabs(&[80.0, 58.0, 58.0, 58.0, 120.0], Some(4), 280.0),
+            [true, false, false, true, true]
+        );
+        assert_eq!(shown_tabs(&[80.0, 58.0, 58.0], None, 100.0), [true; 3]);
     }
 }

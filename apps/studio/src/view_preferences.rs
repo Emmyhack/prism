@@ -148,6 +148,9 @@ pub(crate) struct ViewPreferences {
     pub open_sequence: Option<String>,
     /// Panels shown in their own windows (#640).
     pub floating_panels: Vec<FloatingPanel>,
+    /// Panels moved out of their home panel group (#662), by tab ID, to
+    /// `upper` (the Source group) or `lower` (the Project group).
+    pub moved_panels: BTreeMap<String, String>,
 }
 
 impl Default for ViewPreferences {
@@ -186,6 +189,7 @@ impl Default for ViewPreferences {
             match_targets: DEFAULT_MATCH_TARGETS,
             open_sequence: None,
             floating_panels: Vec::new(),
+            moved_panels: BTreeMap::new(),
         }
     }
 }
@@ -222,36 +226,11 @@ impl ViewPreferences {
             || self.caption_alignment > 2
             || self.caption_size > prism_export::CaptionSize::Large as u8
             || !["Editing", "Assembly"].contains(&self.layout.as_str())
-            || ![
-                "Properties",
-                "Selection Properties",
-                "Mixer",
-                "History",
-                "Jobs",
-                "Scopes",
-                "Shortcuts",
-                "Timecode",
-                "Sound",
-                "Reference",
-                "Clip Mixer",
-                "Colour",
-            ]
-            .contains(&self.inspector_tab.as_str())
+            // Any movable panel can be in front of either group (#662).
+            || !crate::native_ui::panel_groups::movable(&self.inspector_tab)
             || !["Clip", "Title", "Source"].contains(&self.inspector_section.as_str())
-            || ![
-                "Media",
-                "Markers",
-                "Captions",
-                "Text",
-                "Graphics",
-                "Media Browser",
-                "Effects",
-                "Metadata",
-                "Info",
-                "History",
-                "Jobs",
-            ]
-            .contains(&self.browser_tab.as_str())
+            || (self.browser_tab != "Media"
+                && !crate::native_ui::panel_groups::movable(&self.browser_tab))
             || !self.monitor_height.is_finite()
             || !(220.0..=4096.0).contains(&self.monitor_height)
             || !self.project_panel.valid()
@@ -286,6 +265,7 @@ impl ViewPreferences {
                 is_canonical_uuid(id) && crate::native_ui::track_heights::HEIGHTS.contains(height)
             })
             || !self.floating_panels_valid()
+            || !crate::native_ui::panel_groups::valid(&self.moved_panels)
         {
             return Err(io::Error::new(
                 io::ErrorKind::InvalidData,
@@ -536,6 +516,14 @@ mod tests {
             "Info",
             "History",
             "Jobs",
+            // Refused before #662: the list had fallen behind the tabs.
+            "Events",
+            "Sequence Index",
+            "Prism Stock",
+            "Libraries",
+            // Panels moved in from the Source group (#662).
+            "Mixer",
+            "Shortcuts",
         ] {
             ViewPreferences {
                 browser_tab: tab.into(),
@@ -543,6 +531,41 @@ mod tests {
             }
             .validate()
             .map_err(|error| format!("{tab}: {error}"))?;
+        }
+        Ok(())
+    }
+
+    #[test]
+    fn moved_panels_round_trip_and_only_real_moves_are_kept()
+    -> Result<(), Box<dyn std::error::Error>> {
+        let nonce = SystemTime::now().duration_since(UNIX_EPOCH)?.as_nanos();
+        let path =
+            std::env::temp_dir().join(format!("prism-moves-{}-{nonce}.json", std::process::id()));
+        let view = ViewPreferences {
+            moved_panels: [
+                ("Effects".to_owned(), "upper".to_owned()),
+                ("Mixer".to_owned(), "lower".to_owned()),
+            ]
+            .into(),
+            inspector_tab: "Effects".into(),
+            browser_tab: "Mixer".into(),
+            ..ViewPreferences::default()
+        };
+        view.save(&path)?;
+        assert_eq!(ViewPreferences::load(&path)?, Some(view));
+        fs::remove_file(&path)?;
+        for (id, group) in [
+            ("Effects", "lower"),
+            ("Source", "lower"),
+            ("Media", "upper"),
+            ("Nowhere", "upper"),
+            ("Mixer", "sideways"),
+        ] {
+            let view = ViewPreferences {
+                moved_panels: [(id.to_owned(), group.to_owned())].into(),
+                ..ViewPreferences::default()
+            };
+            assert!(view.validate().is_err(), "{id} to {group}");
         }
         Ok(())
     }
