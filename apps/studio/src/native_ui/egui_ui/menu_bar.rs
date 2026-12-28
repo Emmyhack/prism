@@ -781,6 +781,11 @@ impl Studio {
                 !self.ui.get_floating_panels().is_empty(),
                 C("window.dock_all"),
             ),
+            item(
+                "Reset Panel Groups",
+                !self.ui.get_moved_panels().is_empty(),
+                C("window.reset_panel_groups"),
+            ),
             S,
         ];
         for (label, id) in [

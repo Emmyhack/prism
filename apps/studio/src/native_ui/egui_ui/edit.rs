@@ -82,24 +82,15 @@ fn maximized_timeline(full: Rect) -> (Rect, Rect, Rect) {
     (tools, timeline, meters)
 }
 
-/// Which panel the Source group shows in front: never a floating one.
-fn upper_panel<'a>(inspector_open: bool, inspector_tab: &'a str, floating: &[String]) -> &'a str {
-    if inspector_open
-        && !floating.iter().any(|id| id == inspector_tab)
-        && matches!(
-            inspector_tab,
-            "Properties"
-                | "Selection Properties"
-                | "Mixer"
-                | "Clip Mixer"
-                | "Colour"
-                | "Scopes"
-                | "Timecode"
-                | "Sound"
-                | "Reference"
-                | "Shortcuts"
-        )
-    {
+/// Which panel the Source group shows in front: the inspector tab while it
+/// sits in this group (#662) and does not float, else the Source monitor.
+fn upper_panel<'a>(
+    inspector_open: bool,
+    inspector_tab: &'a str,
+    floating: &[String],
+    in_upper: impl Fn(&str) -> bool,
+) -> &'a str {
+    if inspector_open && !floating.iter().any(|id| id == inspector_tab) && in_upper(inspector_tab) {
         inspector_tab
     } else {
         ident("Source")
@@ -108,6 +99,9 @@ fn upper_panel<'a>(inspector_open: bool, inspector_tab: &'a str, floating: &[Str
 
 impl Studio {
     pub(super) fn edit(&self, ui: &mut Ui) {
+        // A panel a command brought forward in the group it left is shown
+        // in the group it moved to (#662).
+        crate::native_ui::panel_groups::follow(&self.ui);
         let rect = ui.max_rect();
         if self.maximized(ui, rect) {
             return;
@@ -173,81 +167,6 @@ impl Studio {
 
     /// The Source group's tabs; the optional ones appear while `upper` is
     /// shown.
-    fn source_tabs(&self, upper: &str) -> Vec<Tab<'static>> {
-        let media = self.ui.get_selected_media();
-        let source_label = if media.is_empty() {
-            tr("Source: (no clips)").into_owned()
-        } else {
-            tr_with("Source: {}", &media)
-        };
-        let mut tabs = vec![
-            Tab {
-                id: ident("Source"),
-                label: source_label,
-                hint: "",
-            },
-            Tab {
-                id: ident("Properties"),
-                label: tr("Effect Controls").into_owned(),
-                hint: en("Properties of the selected clip, title or source"),
-            },
-            Tab {
-                id: ident("Mixer"),
-                label: tr("Audio Track Mixer").into_owned(),
-                hint: en("Track gain, pan, mute, solo and levels"),
-            },
-            Tab {
-                id: ident("Colour"),
-                label: tr("Colour").into_owned(),
-                hint: en("Basic correction, curves and colour wheels for the selected clip"),
-            },
-            Tab {
-                id: ident("Scopes"),
-                label: tr("Scopes").into_owned(),
-                hint: en("Program brightness and colour"),
-            },
-            Tab {
-                id: ident("Sound"),
-                label: tr("Sound").into_owned(),
-                hint: en("Audio type, rumble, clarity and levels for the selected audio clip"),
-            },
-            Tab {
-                id: ident("Timecode"),
-                label: tr("Timecode").into_owned(),
-                hint: en("Program and Source timecodes in large type"),
-            },
-        ];
-        if upper == "Clip Mixer" {
-            tabs.push(Tab {
-                id: ident("Clip Mixer"),
-                label: tr("Audio Clip Mixer").into_owned(),
-                hint: en("Clip gain at the playhead"),
-            });
-        }
-        if upper == "Selection Properties" {
-            tabs.push(Tab {
-                id: ident("Selection Properties"),
-                label: tr("Properties").into_owned(),
-                hint: en("Transform, audio, and text controls for the current selection"),
-            });
-        }
-        if upper == "Reference" {
-            tabs.push(Tab {
-                id: ident("Reference"),
-                label: tr("Reference Monitor").into_owned(),
-                hint: en("Hold a Program frame for comparison"),
-            });
-        }
-        if upper == "Shortcuts" {
-            tabs.push(Tab {
-                id: ident("Shortcuts"),
-                label: tr("Keyboard Shortcuts").into_owned(),
-                hint: en("Keyboard preset and shortcut list"),
-            });
-        }
-        tabs
-    }
-
     fn source_group(&self, ui: &mut Ui, rect: Rect) {
         let floating: Vec<String> = self
             .ui
@@ -259,11 +178,14 @@ impl Studio {
             self.ui.get_inspector_open(),
             &self.ui.get_inspector_tab(),
             &floating,
+            |id| {
+                crate::native_ui::panel_groups::movable(id)
+                    && crate::native_ui::panel_groups::group_of(&self.ui, id) == "upper"
+            },
         )
         .to_owned();
-        let mut tabs = self.source_tabs(&upper);
         // A floating panel leaves its group (#640).
-        tabs.retain(|tab| !floating.iter().any(|id| id == tab.id));
+        let tabs = self.group_tabs("upper", &upper);
         let (clicked, body) = panel_group(
             ui,
             rect,
@@ -271,6 +193,7 @@ impl Studio {
             &upper,
             self.ui.get_focused_panel().as_str() == "upper",
         );
+        self.take_panel_drop(ui, rect, "upper");
         if let Some(id) = super::floating::take_undock(ui.ctx()) {
             // The window opens over the group, in screen coordinates.
             let at = ui
@@ -290,22 +213,19 @@ impl Studio {
                 }
             }
         }
-        match upper.as_str() {
-            "Source" => self.source_monitor(ui, body),
-            "Properties" => self.effect_controls(ui, body),
-            "Selection Properties" => self.properties_panel(ui, body),
-            "Mixer" => self.mixer(ui, body),
-            "Clip Mixer" => self.clip_mixer(ui, body),
-            "Scopes" => self.scopes(ui, body),
-            "Timecode" => self.timecode_panel(ui, body),
-            "Reference" => self.reference_monitor(ui, body),
-            "Colour" => self.colour_panel(ui, body),
-            "Sound" => self.sound_panel(ui, body),
-            _ => self.shortcuts(ui, body),
-        }
+        self.draw_panel(ui, &upper, body);
     }
 
-    fn source_monitor(&self, ui: &mut Ui, body: Rect) {
+    /// Moves a panel whose tab was dropped on `group`, drawn in `rect`
+    /// (#662).
+    pub(super) fn take_panel_drop(&self, ui: &Ui, rect: Rect, group: &str) {
+        let Some((id, label)) = super::panels::take_drop(ui.ctx(), rect) else {
+            return;
+        };
+        crate::native_ui::panel_groups::dropped(&self.ui, &id, &label, group);
+    }
+
+    pub(super) fn source_monitor(&self, ui: &mut Ui, body: Rect) {
         let transport = Rect::from_min_max(pos2(body.left(), body.bottom() - 34.0), body.max);
         let bar = Rect::from_min_size(
             pos2(body.left(), transport.top() - 16.0),
@@ -637,14 +557,15 @@ mod tests {
 
     #[test]
     fn the_source_group_shows_the_open_inspector_tab() {
-        assert_eq!(upper_panel(true, "Mixer", &[]), "Mixer");
+        let home = |id: &str| crate::native_ui::panel_groups::home(id) == Some("upper");
+        assert_eq!(upper_panel(true, "Mixer", &[], home), "Mixer");
         assert_eq!(
-            upper_panel(true, "Mixer", &["Mixer".to_owned()]),
+            upper_panel(true, "Mixer", &["Mixer".to_owned()], home),
             "Source",
             "a floating panel is not in front of its group"
         );
-        assert_eq!(upper_panel(false, "Mixer", &[]), "Source");
-        assert_eq!(upper_panel(true, "History", &[]), "Source");
-        assert_eq!(upper_panel(true, "Timecode", &[]), "Timecode");
+        assert_eq!(upper_panel(false, "Mixer", &[], home), "Source");
+        assert_eq!(upper_panel(true, "History", &[], home), "Source");
+        assert_eq!(upper_panel(true, "Timecode", &[], home), "Timecode");
     }
 }
