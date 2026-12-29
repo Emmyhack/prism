@@ -2086,6 +2086,8 @@
     "Replace this shot's colour effects (or every selected shot's) with the copied grade": "Remplacer les effets de couleur de ce plan (ou de chaque plan sélectionné) par l'étalonnage copié",
     "Shots": "Plans",
     "Use as Reference": "Utiliser comme référence",
-    "{} shots": "{} plans"
+    "{} shots": "{} plans",
+    "Bring the values in the .xmp sidecar beside the media into these fields, whichever application wrote it; fields it lacks keep their values": "Reprendre dans ces champs les valeurs du fichier annexe .xmp placé à côté du média, quelle que soit l'application qui l'a écrit ; les champs qu'il ne contient pas gardent leur valeur",
+    "Read XMP Sidecar": "Lire le fichier annexe XMP"
   }
 }

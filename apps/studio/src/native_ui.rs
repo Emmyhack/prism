@@ -1462,6 +1462,8 @@ mod program_mask_tests;
 #[cfg(test)]
 mod program_titles_tests;
 #[cfg(test)]
+mod read_sidecar_tests;
+#[cfg(test)]
 mod shots_tests;
 #[cfg(test)]
 mod source_transcripts_tests;

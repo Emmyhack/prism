@@ -421,7 +421,7 @@ impl Studio {
             }
             custom_schema_fields(ui, &mut draft.edited.custom_fields);
             let dirty = draft.edited != draft.saved;
-            ui.horizontal(|ui| {
+            ui.horizontal_wrapped(|ui| {
                 if Action::new("Apply")
                     .primary()
                     .enabled(dirty)
@@ -448,24 +448,39 @@ impl Studio {
                 {
                     draft.edited = draft.saved.clone();
                 }
-                if Action::new("Write XMP Sidecar")
-                    .quiet()
-                    .enabled(!dirty)
-                    .hint("Save these fields beside the media as an .xmp sidecar that Premiere, Bridge and Lightroom read; the media file is not changed")
-                    .show(ui, &self.icons)
-                    .clicked()
-                {
-                    match self.runtime.write_selected_sidecar(&self.ui) {
-                        Ok(path) => self.ui.set_feedback(
-                            tr_with("Wrote {}", &path.display().to_string()).into(),
-                        ),
-                        Err(error) => self.ui.set_feedback(error.into()),
-                    }
-                }
+                self.sidecar_buttons(ui, dirty);
             });
         });
         ui.data_mut(|data| data.insert_temp(draft_id, draft));
         ui.separator();
+    }
+
+    /// Write XMP Sidecar and Read XMP Sidecar (#732), with the fields saved.
+    fn sidecar_buttons(&self, ui: &mut Ui, dirty: bool) {
+        if Action::new("Write XMP Sidecar")
+            .quiet()
+            .enabled(!dirty)
+            .hint("Save these fields beside the media as an .xmp sidecar that Premiere, Bridge and Lightroom read; the media file is not changed")
+            .show(ui, &self.icons)
+            .clicked()
+        {
+            match self.runtime.write_selected_sidecar(&self.ui) {
+                Ok(path) => self.ui.set_feedback(
+                    tr_with("Wrote {}", &path.display().to_string()).into(),
+                ),
+                Err(error) => self.ui.set_feedback(error.into()),
+            }
+        }
+        if Action::new("Read XMP Sidecar")
+            .quiet()
+            .enabled(!dirty)
+            .hint("Bring the values in the .xmp sidecar beside the media into these fields, whichever application wrote it; fields it lacks keep their values")
+            .show(ui, &self.icons)
+            .clicked()
+        {
+            self.ui
+                .invoke_command_invoked("metadata.read_sidecar".into());
+        }
     }
 }
 
