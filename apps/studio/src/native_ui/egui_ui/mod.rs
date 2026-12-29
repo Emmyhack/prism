@@ -74,6 +74,7 @@ mod project_panel;
 mod project_panel_more;
 mod property_list;
 mod reference;
+mod rubber_band_ui;
 mod scene_dialog;
 #[cfg(test)]
 mod scope_tests;

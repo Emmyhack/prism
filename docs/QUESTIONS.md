@@ -6720,3 +6720,37 @@ Avid's Replace swap the media and keep the rest. How should Prism do it?
   In in one undo step, matches a frame to the playhead, refuses each case
   above and a picture-only file, and replaces from a dropped item's start;
   `clip_under` finds the clip under a drop by display row.
+
+## Timeline rubber bands (#698)
+
+**Question.** Riding a clip's volume or fading its opacity meant Effect
+Controls or the mixer: the timeline showed keyframe diamonds flat along the
+selected clip's foot, movable only in time and only once keyframes
+existed. Premiere's clip rubber bands put the level on the clip itself.
+How should Prism draw and edit it?
+
+**Answer (the recommended design, chosen 2026-12-29).**
+- **The line.** On the selected clip with the Selection tool, when the
+  Effect Controls property is Opacity (video) or Volume (audio, the default
+  for each kind), a line across the clip at its level, following its
+  keyframes and their eases (sampled every few points). Opacity runs 0 to
+  100% bottom to top; volume −40 to +15 dB, the bottom being silence. Other
+  properties keep the diamond strip.
+- **Drag the line** up or down (within 5 points of it; the cursor shows a
+  vertical resize). With no keyframes it sets the whole clip: opacity in
+  the clip's transform, volume as one keyframe at its start, which holds.
+  With keyframes it raises or lowers the two keyframes either side of where
+  the drag began (or the nearest one at either end) together. Values snap
+  to whole percent and tenths of a dB.
+- **Ctrl/⌘-click the line** adds a keyframe there, to the frame, at the
+  line's value; one per time.
+- **Drag a keyframe** in time and value together; a click picks it as
+  before.
+- Tooltips and feedback read "Opacity 65%" or "Volume −6.0 dB". Each
+  change is one undoable step and plays and exports like any keyframe.
+- **Tests.** `rubber_band.rs` maps heights to opacity and decibels;
+  `rubber_band_tests.rs` sets opacity and a holding volume from the line,
+  adds keyframes (refusing a second at one time), raises a segment, moves
+  a keyframe in time and value with the curve following, and in a real
+  window drags the opacity line halfway down and Ctrl/⌘-clicks to add a
+  keyframe at that level.
