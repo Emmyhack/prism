@@ -1236,6 +1236,9 @@ mod clipboard;
 mod colour_ui;
 mod effect_presets;
 mod effects_ui;
+mod extend_edit;
+#[cfg(test)]
+mod extend_edit_tests;
 mod plugins_ui;
 #[cfg(test)]
 pub(crate) use effects_ui::core_labels;

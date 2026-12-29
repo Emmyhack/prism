@@ -971,6 +971,7 @@ impl NativeExportRuntime {
             "media.analyse" | "media.find_similar" | "media.clear_similar" => {
                 self.insight_command(command, ui)
             }
+            "timeline.extend_edit" => self.extend_edit(ui),
             command if command.starts_with("trim.") || command == "timeline.trim_mode" => {
                 self.trim_command(command, ui)
             }

@@ -580,6 +580,8 @@
     "Track effects": "Effets de piste",
     "Track Select Forward tool": "Outil Sélection de piste en avant",
     "Trim Edit": "Raccord",
+    "Extend Edit to Playhead": "Étendre le montage jusqu’à la tête de lecture",
+    "Move the selected clip's nearest edge, or the Trim mode edit, to the playhead": "Amener le bord le plus proche du clip sélectionné, ou le raccord du mode Raccord, à la tête de lecture",
     "Trim tool": "Outil Raccourcir",
     "Undo": "Annuler",
     "Undo last edit": "Annuler la dernière modification",

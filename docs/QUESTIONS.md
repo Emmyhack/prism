@@ -6625,3 +6625,35 @@ ones?
   selected and runs `media.generate_proxy`; lists Move into Sync only while
   the clip is out of sync and runs it; and lists Reveal in Project once. It
   fails when the palette does not read the right-click lists.
+
+## Extend Edit (#692)
+
+**Question.** Premiere's Extend Selected Edit to Playhead (E) and Avid's
+Extend move an edit to the playhead in one keystroke. Prism trimmed by
+dragging, in Trim mode and by typing timings, but could not bring an edit
+to the playhead. Prism keeps no selected edit point outside Trim mode, so
+which edit should E move?
+
+**Answer (the recommended design, chosen 2026-12-29).**
+- **Sequence › Extend Edit to Playhead (E).**
+- **In Trim mode** it moves the open edit to the playhead with the
+  session's side: Out and In ripple, Roll rolls. Trim mode follows the edit.
+- **Otherwise** it moves the selected clip's edge nearest the playhead (the
+  in point when the playhead is before the clip, the out point when after;
+  a tie moves the out point). When a clip touches that edge on its track
+  the two roll: the clip that shortens is trimmed first, so they never
+  overlap. Otherwise the edge is trimmed and nothing ripples.
+- **Speed and links.** The source moves by the timeline distance times the
+  clip's speed. Linked partners follow unless Linked Selection is off (the
+  usual one-side rule, #636). A time-remapped clip is refused, since its
+  edges do not map linearly.
+- **Limits.** Past the end of the media ("Not enough media"), before its
+  first frame, past the clip's other edge, or into a clip that does not
+  touch: refused, nothing changes. An edge already at the playhead is
+  refused. Each Extend Edit is one undoable step.
+- **Tests.** `extend_edit_tests.rs`: refused with nothing selected; the
+  out point trims out with its linked sound and one undo step; the in point
+  rolls with the touching clip, sound too; refused at the playhead, past
+  the 10 s file and before its first frame; a 2× clip trims twice the
+  source; an out point does not run into a clip across a gap; in Trim
+  mode an Out ripple moves the edit and Trim mode follows.

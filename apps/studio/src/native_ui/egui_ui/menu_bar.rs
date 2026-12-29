@@ -423,6 +423,12 @@ impl Studio {
                 self.ui.get_clip_count() > 1,
                 C("timeline.trim_mode"),
             ),
+            keyed(
+                "Extend Edit to Playhead",
+                "E",
+                self.ui.get_selected_clip_index() >= 0 || self.runtime.trim.borrow().is_some(),
+                C("timeline.extend_edit"),
+            ),
             item("Lift", marked, C("sequence.lift")),
             item("Extract", marked, C("sequence.extract")),
             keyed(
