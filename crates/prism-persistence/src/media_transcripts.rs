@@ -35,6 +35,7 @@ pub(super) fn write(
 ) -> Result<(), PersistenceError> {
     for (media_id, captions) in project.media_transcripts() {
         for caption in captions {
+            super::captions::write_speaker(transaction, caption)?;
             transaction.execute(
                 "INSERT INTO media_transcript(id, media_id, start_value, start_scale, \
                  duration_value, duration_scale, text) VALUES(?1, ?2, ?3, ?4, ?5, ?6, ?7)",
@@ -87,6 +88,7 @@ pub(super) fn read(
         ))
     })?;
     let mut words = read_words(connection)?;
+    let mut speakers = super::captions::read_speakers(connection)?;
     let mut transcripts: BTreeMap<MediaAssetId, Vec<Caption>> = BTreeMap::new();
     for row in rows {
         let (raw_id, raw_media, [start, start_scale], [duration, duration_scale], text) = row?;
@@ -104,6 +106,7 @@ pub(super) fn read(
                 text,
                 words: words.remove(&id).unwrap_or_default(),
                 style: None,
+                speaker: speakers.remove(&id),
             });
     }
     for captions in transcripts.values_mut() {
@@ -181,6 +184,7 @@ mod tests {
                     },
                 ],
                 style: None,
+                speaker: Some("Ada".to_owned()),
             },
             Caption {
                 id: CaptionId::new(),
@@ -189,6 +193,7 @@ mod tests {
                 text: "Bye".to_owned(),
                 words: Vec::new(),
                 style: None,
+                speaker: None,
             },
         ];
         CommandEngine::execute_transaction(
@@ -234,6 +239,17 @@ mod tests {
             crate::load_from_connection(&connection)?.media_transcript(media),
             captions.as_slice()
         );
+
+        // A v75 file has no speakers; the captions open without them.
+        connection.execute_batch("DROP TABLE caption_speaker; PRAGMA user_version = 75;")?;
+        let unnamed = crate::load_from_connection(&connection)?;
+        assert!(
+            unnamed
+                .media_transcript(media)
+                .iter()
+                .all(|caption| caption.speaker.is_none())
+        );
+        assert_eq!(unnamed.media_transcript(media).len(), 2);
 
         // A v74 file has no tables; media open with no transcript.
         connection.execute_batch(

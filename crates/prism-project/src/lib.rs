@@ -69,7 +69,7 @@ pub use caption_tracks::{
     CaptionTrack, CaptionTrackError, CaptionTracks, DEFAULT_CAPTION_TRACK, MAX_CAPTION_TRACK_NAME,
     is_caption_language, language_name,
 };
-pub use captions::{Caption, CaptionWord};
+pub use captions::{Caption, CaptionWord, MAX_SPEAKER_NAME, speaker_is_valid};
 pub use clip_groups::ClipGroup;
 pub use effects::{
     CURVE_INPUTS, CURVE_NAMES, ColorWheel, GREEN_SCREEN, HUE_RANGES, HueRange, IDENTITY_CURVE,

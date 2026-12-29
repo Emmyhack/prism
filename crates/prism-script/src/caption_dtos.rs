@@ -22,6 +22,10 @@ pub struct CaptionDto {
     /// (`docs/QUESTIONS.md`, "Caption styles for one caption").
     #[serde(default)]
     pub style: Option<super::CaptionStyleDto>,
+    /// Who says it, or missing when no speaker is named
+    /// (`docs/QUESTIONS.md`, "Speaker identification (#720)").
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub speaker: Option<String>,
 }
 
 impl TryFrom<CaptionDto> for Caption {
@@ -35,6 +39,7 @@ impl TryFrom<CaptionDto> for Caption {
             text: value.text,
             words: Vec::new(),
             style: value.style.map(Into::into),
+            speaker: value.speaker,
         })
     }
 }
@@ -117,6 +122,7 @@ pub(super) fn caption_dto(caption: &Caption) -> CaptionDto {
         duration: super::clipboard_dtos::time(caption.duration),
         text: caption.text.clone(),
         style: caption.style.map(Into::into),
+        speaker: caption.speaker.clone(),
     }
 }
 

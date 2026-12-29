@@ -2050,6 +2050,12 @@
     "This source has no transcript": "Cette source n'a pas de transcription",
     "Transcribe Source": "Transcrire la source",
     "Transcribe it on this computer to mark and edit it by its words.": "Transcrivez-la sur cet ordinateur pour la marquer et la monter par ses mots.",
-    "Transcribe source": "Transcrire la source"
+    "Transcribe source": "Transcrire la source",
+    "Identify Speakers": "Identifier les intervenants",
+    "New Speaker ({})": "Nouvel intervenant ({})",
+    "Rename speaker": "Renommer l'intervenant",
+    "Right-click to rename this speaker throughout": "Clic droit pour renommer cet intervenant partout",
+    "Speaker": "Intervenant",
+    "Tell voices apart on this computer and label each caption with its speaker": "Distinguer les voix sur cet ordinateur et indiquer l'intervenant de chaque sous-titre"
   }
 }

@@ -84,6 +84,7 @@ fn project(media: &Path) -> TestResult<(Project, SequenceId)> {
             text: "Hello there".to_owned(),
             words: Vec::new(),
             style: None,
+            speaker: None,
         }],
     );
     project.validate()?;
@@ -221,6 +222,7 @@ fn caption_tracks_embed_as_subtitle_streams() -> TestResult {
             text: "Hola".to_owned(),
             words: Vec::new(),
             style: None,
+            speaker: None,
         }],
     );
     project.set_caption_track_language(sequence_id, 1, Some("spa"))?;

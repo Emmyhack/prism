@@ -539,6 +539,7 @@ impl NativeExportRuntime {
                 text: "New caption".to_owned(),
                 words: Vec::new(),
                 style: None,
+                speaker: None,
             },
         })
     }

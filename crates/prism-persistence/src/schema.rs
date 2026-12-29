@@ -156,6 +156,7 @@ pub(super) fn initialize(connection: &Connection) -> Result<(), PersistenceError
     connection.execute_batch(super::title_shapes::TABLE)?;
     connection.execute_batch(super::title_keyframes::TABLE)?;
     connection.execute_batch(super::media_transcripts::TABLES)?;
+    connection.execute_batch(super::captions::SPEAKER_TABLE)?;
     connection.execute_batch(super::caption_styles::TABLE)?;
     connection.execute_batch(super::caption_tracks::TABLES)?;
     connection.execute_batch(super::caption_tracks::SHOWN_TABLE)?;
@@ -731,6 +732,12 @@ pub(super) fn upgrade_storage_schema(connection: &Connection) -> Result<(), Pers
         // Source transcripts (#718): older media have none.
         connection.execute_batch(super::media_transcripts::TABLES)?;
         connection.execute_batch("PRAGMA user_version = 75;")?;
+    }
+    let version: u32 = connection.query_row("PRAGMA user_version", [], |row| row.get(0))?;
+    if version == 75 {
+        // Caption speakers (#720): older captions have none.
+        connection.execute_batch(super::captions::SPEAKER_TABLE)?;
+        connection.execute_batch("PRAGMA user_version = 76;")?;
     }
     Ok(())
 }

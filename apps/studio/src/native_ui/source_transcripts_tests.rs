@@ -45,6 +45,7 @@ fn spoken() -> TestResult<Vec<Caption>> {
         text: "We shipped it today".to_owned(),
         words,
         style: None,
+        speaker: None,
     }])
 }
 

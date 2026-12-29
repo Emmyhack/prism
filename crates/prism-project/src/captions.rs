@@ -24,6 +24,19 @@ pub struct Caption {
     /// `None` uses theirs (`docs/QUESTIONS.md`, "Caption styles for one
     /// caption").
     pub style: Option<CaptionStyle>,
+    /// Who says it, such as "Speaker 1" or a name the user gave
+    /// (`docs/QUESTIONS.md`, "Speaker identification (#720)").
+    pub speaker: Option<String>,
+}
+
+/// Longest speaker name, in characters.
+pub const MAX_SPEAKER_NAME: usize = 64;
+
+/// Whether `name` can name a speaker: not blank, on one line, at most
+/// [`MAX_SPEAKER_NAME`] characters.
+#[must_use]
+pub fn speaker_is_valid(name: &str) -> bool {
+    !name.trim().is_empty() && !name.contains('\n') && name.chars().count() <= MAX_SPEAKER_NAME
 }
 
 /// One recognised word of a caption, timed from the caption's start.
@@ -56,6 +69,7 @@ impl Caption {
             && self.end().is_ok()
             && self.words_are_valid()
             && self.style.is_none_or(|style| style.is_valid())
+            && self.speaker.as_deref().is_none_or(speaker_is_valid)
     }
 
     /// The caption with `text`. A correction with the same number of words
@@ -236,6 +250,7 @@ mod tests {
             text: text.to_owned(),
             words: Vec::new(),
             style: None,
+            speaker: None,
         }
     }
 

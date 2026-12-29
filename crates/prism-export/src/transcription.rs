@@ -17,6 +17,8 @@ pub struct SequenceTranscriber {
     ffmpeg: PathBuf,
     ffprobe: PathBuf,
     whisper: WhisperTranscriber,
+    /// Whether captions are labelled with who speaks them (#720).
+    speakers: bool,
 }
 
 /// Whisper's markers for stretches without words, such as `[BLANK_AUDIO]`
@@ -129,9 +131,35 @@ fn place(
             text,
             words: timed,
             style: None,
+            speaker: None,
         });
     }
     Ok(placed)
+}
+
+/// Labels `captions` (timed from the start of `wav`) "Speaker 1",
+/// "Speaker 2" and so on when more than one voice is heard; one voice
+/// leaves them unlabelled.
+fn label_speakers(wav: &Path, captions: &mut [Caption]) -> Result<(), ExportError> {
+    if captions.len() < 2 {
+        return Ok(());
+    }
+    let stretches: Vec<(f64, f64)> = captions
+        .iter()
+        .map(|caption| {
+            let start = caption.start.as_seconds_f64();
+            (start, start + caption.duration.as_seconds_f64())
+        })
+        .collect();
+    let speakers = prism_media::identify_speakers(wav, &stretches)
+        .map_err(|error| ExportError::Transcription(error.to_string()))?;
+    if speakers.iter().all(|&speaker| speaker == 0) {
+        return Ok(());
+    }
+    for (caption, speaker) in captions.iter_mut().zip(speakers) {
+        caption.speaker = Some(format!("Speaker {}", speaker + 1));
+    }
+    Ok(())
 }
 
 impl SequenceTranscriber {
@@ -147,7 +175,16 @@ impl SequenceTranscriber {
             ffmpeg: ffmpeg.into(),
             ffprobe: ffprobe.into(),
             whisper,
+            speakers: false,
         }
+    }
+
+    /// The same transcriber, labelling each caption with its speaker
+    /// ("Speaker 1", "Speaker 2", …) when it hears more than one voice.
+    #[must_use]
+    pub const fn identifying_speakers(mut self, speakers: bool) -> Self {
+        self.speakers = speakers;
+        self
     }
 
     /// Captions for what is said in `sequence_id`, at sequence times; empty
@@ -266,7 +303,11 @@ impl SequenceTranscriber {
         } else {
             prism_media::recognised_words(work)
         };
-        place(cues, &words, &activity, duration)
+        let mut captions = place(cues, &words, &activity, duration)?;
+        if self.speakers {
+            label_speakers(wav, &mut captions)?;
+        }
+        Ok(captions)
     }
 }
 
@@ -283,6 +324,7 @@ mod tests {
             text: text.to_owned(),
             words: Vec::new(),
             style: None,
+            speaker: None,
         })
     }
 

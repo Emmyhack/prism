@@ -38,6 +38,7 @@ fn captions() -> Vec<Caption> {
                 word(1300, 600, "start"),
             ],
             style: None,
+            speaker: None,
         },
         Caption {
             id: CaptionId::new(),
@@ -46,6 +47,7 @@ fn captions() -> Vec<Caption> {
             text: "Next part".to_owned(),
             words: vec![word(0, 300, "Next"), word(400, 300, "part")],
             style: None,
+            speaker: None,
         },
     ]
 }

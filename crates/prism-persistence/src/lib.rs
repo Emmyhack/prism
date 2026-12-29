@@ -68,7 +68,7 @@ use schema::{
     validate_database,
 };
 
-const STORAGE_SCHEMA_VERSION: u32 = 75;
+const STORAGE_SCHEMA_VERSION: u32 = 76;
 type StoredSequences = (
     BTreeMap<SequenceId, Sequence>,
     BTreeMap<SequenceId, RationalTime>,
@@ -356,7 +356,8 @@ fn temporary_path(path: &Path) -> PathBuf {
 fn clear_project(transaction: &Transaction<'_>) -> Result<(), rusqlite::Error> {
     transaction.execute_batch(multicam::CLEAR)?;
     transaction.execute_batch(
-        "DELETE FROM title_keyframe;
+        "DELETE FROM caption_speaker;
+         DELETE FROM title_keyframe;
          DELETE FROM media_transcript_word;
          DELETE FROM media_transcript;
          DELETE FROM clip_disabled;

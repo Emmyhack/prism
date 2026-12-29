@@ -19,6 +19,46 @@ pub(super) const CAPTION_TABLE: &str = "CREATE TABLE IF NOT EXISTS caption (
      text TEXT NOT NULL
  );";
 
+/// Who says a caption (schema v76), for sequence captions and source
+/// transcripts alike, keyed by caption ID (#720).
+pub(super) const SPEAKER_TABLE: &str = "CREATE TABLE IF NOT EXISTS caption_speaker (
+     caption_id TEXT PRIMARY KEY,
+     name TEXT NOT NULL
+ );";
+
+/// Writes `caption`'s speaker, if it has one.
+pub(super) fn write_speaker(
+    transaction: &Transaction<'_>,
+    caption: &Caption,
+) -> Result<(), PersistenceError> {
+    if let Some(name) = &caption.speaker {
+        transaction.execute(
+            "INSERT INTO caption_speaker(caption_id, name) VALUES(?1, ?2)",
+            params![caption.id.as_uuid().to_string(), name],
+        )?;
+    }
+    Ok(())
+}
+
+/// Every stored speaker by caption.
+pub(super) fn read_speakers(
+    connection: &Connection,
+) -> Result<BTreeMap<CaptionId, String>, PersistenceError> {
+    let mut statement = connection.prepare("SELECT caption_id, name FROM caption_speaker")?;
+    let rows = statement.query_map([], |row| {
+        Ok((row.get::<_, String>(0)?, row.get::<_, String>(1)?))
+    })?;
+    let mut speakers = BTreeMap::new();
+    for row in rows {
+        let (raw_id, name) = row?;
+        speakers.insert(
+            CaptionId::from_uuid(parse_uuid("caption_speaker.caption_id", &raw_id)?),
+            name,
+        );
+    }
+    Ok(speakers)
+}
+
 /// Word timing (schema v49), offsets from the caption's start.
 pub(super) const CAPTION_WORD_TABLE: &str = "CREATE TABLE IF NOT EXISTS caption_word (
      caption_id TEXT NOT NULL REFERENCES caption(id) ON DELETE CASCADE,
@@ -63,6 +103,7 @@ pub(super) fn write_caption(
         ],
     )?;
     super::caption_styles::write_caption_style(transaction, caption.id, caption.style.as_ref())?;
+    write_speaker(transaction, caption)?;
     for (ordinal, word) in caption.words.iter().enumerate() {
         transaction.execute(
             "INSERT INTO caption_word(caption_id, ordinal, offset_value, offset_scale, duration_value, duration_scale, text)
@@ -117,15 +158,18 @@ pub(super) fn read_captions(
                 text,
                 words: Vec::new(),
                 style: None,
+                speaker: None,
             });
     }
     let mut words = read_words(connection)?;
     let mut styles = super::caption_styles::read_caption_styles(connection)?;
+    let mut speakers = read_speakers(connection)?;
     for list in captions.values_mut() {
         list.sort_by(|a, b| (a.start, a.id).cmp(&(b.start, b.id)));
         for caption in list {
             caption.words = words.remove(&caption.id).unwrap_or_default();
             caption.style = styles.remove(&caption.id);
+            caption.speaker = speakers.remove(&caption.id);
         }
     }
     Ok(captions)
