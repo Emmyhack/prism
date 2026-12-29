@@ -450,7 +450,7 @@ const FORMAT_Y: f32 = 319.0;
 const TRACK_X: f32 = 373.0;
 const TRACK_Y: f32 = 660.0;
 
-fn key(key: egui::Key) -> egui::Event {
+pub(super) fn key(key: egui::Key) -> egui::Event {
     egui::Event::Key {
         key,
         physical_key: None,

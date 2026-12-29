@@ -977,63 +977,12 @@ impl Studio {
             self.clip_command(index, clip.selected, "clip.enable");
             ui.close();
         }
-        ui.separator();
-        for (label, command) in [
-            (en("Cut"), "timeline.cut"),
-            (en("Copy"), "timeline.copy"),
-            (en("Clear"), "timeline.delete"),
-            (en("Ripple Delete"), "timeline.ripple_delete"),
-        ] {
-            item(ui, label, command);
-        }
-        ui.separator();
-        for (label, command) in [
-            (en("Add Edit at Playhead"), "timeline.split"),
-            (en("Duplicate"), "timeline.duplicate"),
-            (en("Apply or Remove Transition"), "timeline.toggle_dissolve"),
-            (en("Speed/Duration…"), "clip.speed_dialog"),
-            (en("Reverse"), "clip.reverse"),
-        ] {
-            item(ui, label, command);
-        }
-        if !clip.audio {
-            item(ui, "Add Frame Hold", "clip.hold.add");
-            if self.runtime.scene_cuts_running() {
-                item(ui, "Cancel Scene Detection", "clip.scene_cuts");
-            } else {
-                item(ui, "Detect Scene Cuts…", "clip.scene_cuts");
+        // The command items, shared with the command palette (#690).
+        for group in super::context_menus::clip_items(clip, self.runtime.scene_cuts_running()) {
+            ui.separator();
+            for (label, _, command) in group {
+                item(ui, label, command);
             }
-        }
-        for (label, command) in [
-            (en("Paste Attributes…"), "edit.paste_attributes"),
-            (en("Link"), "clip.link"),
-            (en("Unlink"), "clip.unlink"),
-        ] {
-            item(ui, label, command);
-        }
-        // Out of step with its linked partner (#646).
-        if !clip.out_of_sync.is_empty() {
-            item(ui, "Move into Sync", "clip.move_into_sync");
-            item(ui, "Slip into Sync", "clip.slip_into_sync");
-        }
-        ui.separator();
-        item(ui, "Reveal in Project", "clip.reveal_project");
-        item(
-            ui,
-            crate::native_ui::reveal_ui::reveal_label(),
-            "clip.reveal_file",
-        );
-        for (label, command) in [
-            (en("Match Frame"), "source.match_frame"),
-            (en("Move Clip to Track Above"), "timeline.clip_track_up"),
-            (en("Move Clip to Track Below"), "timeline.clip_track_down"),
-            (en("Move Track Up"), "timeline.track_up"),
-            (en("Move Track Down"), "timeline.track_down"),
-        ] {
-            item(ui, label, command);
-        }
-        if !clip.audio {
-            item(ui, "Reset Transform", "timeline.reset_transform");
         }
         ui.separator();
         if ui.button(tr("Effect Controls")).clicked() {

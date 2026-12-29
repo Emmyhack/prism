@@ -101,7 +101,8 @@ impl Studio {
     }
 
     /// The palette's rows for its query: the curated actions, then every
-    /// other menu item that matches, by label or menu path (#680).
+    /// other menu item that matches, by label or menu path (#680), then the
+    /// selected clip's and Project item's right-click commands (#690).
     fn palette_rows(&self) -> Vec<PaletteRow> {
         let mut rows: Vec<PaletteRow> = self
             .ui
@@ -123,7 +124,24 @@ impl Studio {
             .split_whitespace()
             .map(str::to_owned)
             .collect();
-        for command in self.menu_commands() {
+        let menus = self.menu_commands();
+        // Right-click menu commands follow, unless the menu bar has the
+        // same command (#690).
+        let in_menus: Vec<&str> = menus
+            .iter()
+            .filter_map(|command| match command.act {
+                super::menu_bar::Act::Command(id) => Some(id),
+                _ => None,
+            })
+            .collect();
+        let context: Vec<_> = self
+            .context_commands()
+            .into_iter()
+            .filter(|command| {
+                !matches!(command.act, super::menu_bar::Act::Command(id) if in_menus.contains(&id))
+            })
+            .collect();
+        for command in menus.into_iter().chain(context) {
             let repeated = curated.iter().any(|item| {
                 matches!(command.act, super::menu_bar::Act::Command(id) if item.id.as_str() == id)
                     || item.label.to_lowercase() == command.label.to_lowercase()

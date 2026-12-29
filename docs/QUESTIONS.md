@@ -6593,3 +6593,35 @@ Project panel by hand. How should they work?
   and marks it to scroll into view. Reveal in Finder from the clip and from
   the Project item shows that file (tests record the file instead of
   opening a window), and an offline file is refused.
+
+## Right-click commands in the command palette (#690)
+
+**Question.** The command palette lists the curated actions and every
+menu-bar command (#680), but a command found only in a right-click menu
+could not be found there: Move into Sync and Slip into Sync on a clip out
+of step with its partner, and Generate Proxy and Reveal in Finder on a
+Project item. How should the palette reach them, and keep reaching new
+ones?
+
+**Answer (the recommended design, chosen 2026-12-29).**
+- **One list.** The clip menu and the Project item menu take their command
+  items from `context_menus.rs` (`clip_items`, `media_items`), which the
+  palette also reads, so a new right-click item is in the palette without
+  a second list to keep.
+- **On the selection.** A palette row runs the command on the selected
+  clip or Project item, as choosing it from that item's right-click menu
+  does. A row follows its menu's conditions (the sync items only while the
+  clip is out of sync, frame holds only on video, offline media dimmed);
+  with nothing selected the rows are listed dimmed, "Not available now".
+- **Search.** The path reads "Clip right-click menu" or "Project item
+  right-click menu", and matches like a menu path.
+- **No repeats.** A right-click command the menu bar or a curated action
+  already runs is not listed again; Reveal in Finder is listed for both the
+  clip (Clip menu) and the Project item, which reveal different files.
+- **Out of scope:** the track header menu, which acts on the right-clicked
+  track where there is no selected track, and panel buttons.
+- **Tests.** The Studio offscreen test lists Generate Proxy dimmed with
+  nothing selected and runs nothing; finds it by its path once an item is
+  selected and runs `media.generate_proxy`; lists Move into Sync only while
+  the clip is out of sync and runs it; and lists Reveal in Project once. It
+  fails when the palette does not read the right-click lists.
