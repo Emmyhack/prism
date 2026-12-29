@@ -59,6 +59,8 @@ pub(super) struct NativeExportRuntime {
     pub(super) source_out: Cell<RationalTime>,
     /// Whether source Out was marked, not just the source end (#694).
     pub(super) source_out_marked: Cell<bool>,
+    /// The Source view's selected transcript words, first and last (#718).
+    pub(super) source_words: Cell<Option<(usize, usize)>>,
     pub(super) undo: RefCell<Vec<StudioUndo>>,
     pub(super) redo: RefCell<Vec<StudioUndo>>,
     pub(super) thumbnail_preview: PreviewWorker,
@@ -234,6 +236,7 @@ impl NativeExportRuntime {
             source_in: Cell::new(RationalTime::ZERO),
             source_out: Cell::new(RationalTime::ZERO),
             source_out_marked: Cell::new(false),
+            source_words: Cell::new(None),
             undo: RefCell::new(Vec::new()),
             redo: RefCell::new(Vec::new()),
             thumbnail_preview: PreviewWorker::with_thumbnails(true),
@@ -772,9 +775,10 @@ impl NativeExportRuntime {
                     .ok_or("Unknown caption style command")?;
                 self.set_caption_style(ui, next)
             }
-            "caption.transcribe" | "caption.speech_model" | "caption.translate_english" => {
-                self.transcription_command(command, ui)
-            }
+            "caption.transcribe"
+            | "caption.speech_model"
+            | "caption.translate_english"
+            | "media.transcribe" => self.transcription_command(command, ui),
             language if language.starts_with("caption.language.") => {
                 self.transcription_command(command, ui)
             }

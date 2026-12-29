@@ -453,6 +453,14 @@ pub enum Command {
         /// The plugin and its settings.
         plugin: Option<prism_project::AudioPlugin>,
     },
+    /// Replaces a source's transcript, timed in its own time; an empty
+    /// list removes it (`docs/QUESTIONS.md`, "Source transcripts (#718)").
+    SetMediaTranscript {
+        /// Source asset transcribed.
+        media_id: MediaAssetId,
+        /// Its captions in order, apart.
+        captions: Vec<prism_project::Caption>,
+    },
     /// Updates project-local logging fields for a source asset.
     SetMediaLog {
         /// Source asset to update.
@@ -1412,6 +1420,18 @@ impl CommandEngine {
                     id: media_id,
                     pixel_aspect,
                 })
+            }
+            Command::SetMediaTranscript { media_id, captions } => {
+                if !project.media.contains_key(&media_id) {
+                    return Err(CommandError::MediaNotFound);
+                }
+                if !project.media_transcript_fits(media_id, &captions) {
+                    return Err(CommandError::InvalidCaption(
+                        "a transcript needs valid captions in order, apart",
+                    ));
+                }
+                project.set_media_transcript(media_id, captions);
+                Ok(Event::MediaTranscriptChanged { id: media_id })
             }
             Command::SetMediaLog { id, log } => {
                 if !project.media.contains_key(&id) {

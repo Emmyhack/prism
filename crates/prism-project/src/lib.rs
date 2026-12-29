@@ -11,6 +11,7 @@ mod captions;
 mod clip_enable;
 mod clip_groups;
 mod clip_pitch;
+mod media_transcripts;
 mod track_names;
 pub use track_names::TRACK_NAME_LIMIT;
 mod effect_library;
@@ -256,6 +257,7 @@ pub struct Project {
     clip_frame_sampling: BTreeMap<ClipId, FrameSampling>,
     clip_pitch_follows_speed: BTreeSet<ClipId>,
     clip_disabled: BTreeSet<ClipId>,
+    media_transcripts: BTreeMap<MediaAssetId, Vec<Caption>>,
     track_names: BTreeMap<TrackId, String>,
     transition_settings: BTreeMap<TransitionId, TransitionSettings>,
     title_styles: BTreeMap<TitleId, TitleStyle>,
@@ -306,6 +308,7 @@ impl Project {
             clip_frame_sampling: BTreeMap::new(),
             clip_pitch_follows_speed: BTreeSet::new(),
             clip_disabled: BTreeSet::new(),
+            media_transcripts: BTreeMap::new(),
             track_names: BTreeMap::new(),
             transition_settings: BTreeMap::new(),
             title_styles: BTreeMap::new(),
@@ -366,6 +369,7 @@ impl Project {
             clip_frame_sampling: state.clip_frame_sampling,
             clip_pitch_follows_speed: state.clip_pitch_follows_speed,
             clip_disabled: state.clip_disabled,
+            media_transcripts: state.media_transcripts,
             track_names: state.track_names,
             transition_settings: state.transition_settings,
             title_styles: state.title_styles,
@@ -716,6 +720,7 @@ impl Project {
         self.validate_clip_frame_sampling()?;
         self.validate_clip_pitch()?;
         self.validate_clip_enable()?;
+        self.validate_media_transcripts()?;
         self.validate_transition_settings()?;
         self.validate_title_styles()?;
         self.validate_clip_audio_types()?;
@@ -1008,6 +1013,8 @@ pub struct RestoredProject {
     pub clip_pitch_follows_speed: BTreeSet<ClipId>,
     /// Disabled clips (#682, schema v73).
     pub clip_disabled: BTreeSet<ClipId>,
+    /// Transcripts of source media, in source time (#718, schema v75).
+    pub media_transcripts: BTreeMap<MediaAssetId, Vec<Caption>>,
     /// Names given to tracks (#629, schema v69).
     pub track_names: BTreeMap<TrackId, String>,
     /// Direction and softness of moving transitions other than the

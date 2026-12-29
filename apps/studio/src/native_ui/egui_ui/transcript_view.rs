@@ -230,7 +230,7 @@ impl Studio {
 
     /// Buttons (label, hint, command, width) right to left from `right` at
     /// `top`; returns where the row ends on the left.
-    fn footer_row(
+    pub(super) fn footer_row(
         &self,
         ui: &mut Ui,
         (mut right, top): (f32, f32),

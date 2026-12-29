@@ -2039,6 +2039,17 @@
     "Key": "Clé",
     "Keyframes count from the title's start and add to its moves in and out. Apply Title saves them.": "Les images clés comptent depuis le début du titre et s'ajoutent à ses entrées et sorties. Appliquer le titre les enregistre.",
     "Move the playhead into the title to key its position, scale and opacity.": "Placez la tête de lecture dans le titre pour animer sa position, son échelle et son opacité.",
-    "Show Keyframes": "Afficher les images clés"
+    "Show Keyframes": "Afficher les images clés",
+    "Insert the marked words into the sequence at the playhead": "Insérer les mots marqués dans la séquence à la tête de lecture",
+    "No source open": "Aucune source ouverte",
+    "Open a clip in the Source monitor to see its transcript.": "Ouvrez un élément dans le moniteur Source pour voir sa transcription.",
+    "Overwrite the marked words into the sequence at the playhead": "Écraser avec les mots marqués dans la séquence à la tête de lecture",
+    "Recognise the selected media's speech on this computer, to edit it by its words": "Reconnaître la parole du média sélectionné sur cet ordinateur, pour le monter par ses mots",
+    "Recognise this source's speech on this computer": "Reconnaître la parole de cette source sur cet ordinateur",
+    "The Source monitor clip's transcript: select words to edit them in": "La transcription de l'élément du moniteur Source : sélectionnez des mots pour les monter",
+    "This source has no transcript": "Cette source n'a pas de transcription",
+    "Transcribe Source": "Transcrire la source",
+    "Transcribe it on this computer to mark and edit it by its words.": "Transcrivez-la sur cet ordinateur pour la marquer et la monter par ses mots.",
+    "Transcribe source": "Transcrire la source"
   }
 }

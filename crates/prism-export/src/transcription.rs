@@ -176,9 +176,80 @@ impl SequenceTranscriber {
         if !render_sequence_speech_wav(tools, project, sequence_id, &wav, Some(cancellation))? {
             return Ok(Vec::new());
         }
+        self.recognise(&wav, language, work, cancellation, duration)
+    }
+
+    /// Transcribes one media file's sound (`docs/QUESTIONS.md`, "Source
+    /// transcripts (#718)") as captions timed in the file's own time, up to
+    /// `duration`. Returns no captions when the file has no sound.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`ExportError`] when the sound cannot be read, recognition
+    /// fails or is cancelled.
+    pub fn transcribe_media(
+        &self,
+        source: &Path,
+        duration: RationalTime,
+        language: &str,
+        work: &Path,
+        cancellation: &ExportCancellation,
+    ) -> Result<Vec<Caption>, ExportError> {
+        // A file without sound has nothing to recognise.
+        let streams = std::process::Command::new(&self.ffprobe)
+            .args(["-v", "error", "-select_streams", "a"])
+            .args(["-show_entries", "stream=index", "-of", "csv=p=0"])
+            .arg(source)
+            .output()?;
+        if !streams.status.success() {
+            return Err(ExportError::AudioDecode(
+                String::from_utf8_lossy(&streams.stderr).trim().to_owned(),
+            ));
+        }
+        if String::from_utf8_lossy(&streams.stdout).trim().is_empty() {
+            return Ok(Vec::new());
+        }
+        let wav = work.join("speech.wav");
+        let converted = std::process::Command::new(&self.ffmpeg)
+            .args(["-v", "error", "-nostdin", "-y", "-i"])
+            .arg(source)
+            .args([
+                "-vn",
+                "-map",
+                "0:a:0",
+                "-ac",
+                "1",
+                "-ar",
+                "16000",
+                "-c:a",
+                "pcm_s16le",
+            ])
+            .arg(&wav)
+            .output()?;
+        if cancellation.is_cancelled() {
+            return Err(ExportError::Cancelled);
+        }
+        if !converted.status.success() {
+            return Err(ExportError::AudioDecode(
+                String::from_utf8_lossy(&converted.stderr).trim().to_owned(),
+            ));
+        }
+        self.recognise(&wav, language, work, cancellation, duration)
+    }
+
+    /// Recognises the 16 kHz mono speech in `wav` and places its captions
+    /// within `duration`.
+    fn recognise(
+        &self,
+        wav: &Path,
+        language: &str,
+        work: &Path,
+        cancellation: &ExportCancellation,
+        duration: RationalTime,
+    ) -> Result<Vec<Caption>, ExportError> {
         let srt = self
             .whisper
-            .transcribe(&wav, language, work, cancellation.flag())
+            .transcribe(wav, language, work, cancellation.flag())
             .map_err(|error| match error {
                 MediaError::ProxyCancelled => ExportError::Cancelled,
                 MediaError::Transcription { message } => ExportError::Transcription(message),
@@ -186,7 +257,7 @@ impl SequenceTranscriber {
             })?;
         let cues = prism_project::read_srt(&srt)
             .map_err(|error| ExportError::Transcription(error.to_string()))?;
-        let activity = SpeechActivity::from_wav(&wav)
+        let activity = SpeechActivity::from_wav(wav)
             .map_err(|error| ExportError::Transcription(error.to_string()))?;
         // Translated text does not follow the spoken words one for one, so
         // its word times would mislead; the captions keep estimated timing.

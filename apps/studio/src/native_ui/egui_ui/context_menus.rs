@@ -111,6 +111,7 @@ pub(super) fn media_items(card: &MediaCard) -> [Vec<ContextItem>; 4] {
             (en("Interpret Footage…"), true, "media.interpret"),
             (en("Analyse Media"), online, "media.analyse"),
             (en("Find Similar Visuals"), online, "media.find_similar"),
+            (en("Transcribe"), online, "media.transcribe"),
         ],
         vec![(en("Import…"), true, "project.import_media")],
     ]

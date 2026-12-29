@@ -199,6 +199,11 @@ pub enum Event {
         /// Its pixel aspect, or `None` for what the file says.
         pixel_aspect: Option<prism_project::MediaPixelAspect>,
     },
+    /// A source's transcript was replaced or removed (#718).
+    MediaTranscriptChanged {
+        /// Transcribed source asset.
+        id: prism_core::MediaAssetId,
+    },
     /// Logging fields changed for a source asset.
     MediaLogChanged {
         /// Updated source asset.

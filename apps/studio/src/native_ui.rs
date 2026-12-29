@@ -1314,6 +1314,7 @@ mod transcript_edit;
 #[rustfmt::skip]
 mod egui_state;
 mod loudness_ui;
+mod source_transcripts;
 mod toolkit_plain;
 mod track_layout;
 mod transcription_ui;
@@ -1456,6 +1457,8 @@ mod program_gpu_tests;
 mod program_mask_tests;
 #[cfg(test)]
 mod program_titles_tests;
+#[cfg(test)]
+mod source_transcripts_tests;
 #[cfg(test)]
 mod speed_tests;
 #[cfg(test)]

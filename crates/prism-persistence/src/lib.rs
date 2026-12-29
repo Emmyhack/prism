@@ -44,6 +44,7 @@ mod links;
 mod marker_colors;
 mod media_bins;
 mod media_log;
+mod media_transcripts;
 mod multicam;
 mod pixel_aspects;
 mod schema;
@@ -67,7 +68,7 @@ use schema::{
     validate_database,
 };
 
-const STORAGE_SCHEMA_VERSION: u32 = 74;
+const STORAGE_SCHEMA_VERSION: u32 = 75;
 type StoredSequences = (
     BTreeMap<SequenceId, Sequence>,
     BTreeMap<SequenceId, RationalTime>,
@@ -213,6 +214,7 @@ pub fn load_from_connection(connection: &Connection) -> Result<Project, Persiste
     let clip_frame_sampling = frame_sampling::read(connection)?;
     let clip_pitch_follows_speed = clip_pitch::read(connection)?;
     let clip_disabled = clip_enable::read(connection)?;
+    let media_transcripts = media_transcripts::read(connection)?;
     let track_names = track_names::read(connection)?;
     let media_field_orders = field_orders::read(connection)?;
     let media_pixel_aspects = pixel_aspects::read(connection)?;
@@ -262,6 +264,7 @@ pub fn load_from_connection(connection: &Connection) -> Result<Project, Persiste
         clip_frame_sampling,
         clip_pitch_follows_speed,
         clip_disabled,
+        media_transcripts,
         track_names,
         transition_settings,
         clip_audio_types,
@@ -353,7 +356,10 @@ fn temporary_path(path: &Path) -> PathBuf {
 fn clear_project(transaction: &Transaction<'_>) -> Result<(), rusqlite::Error> {
     transaction.execute_batch(multicam::CLEAR)?;
     transaction.execute_batch(
-        "DELETE FROM clip_disabled;
+        "DELETE FROM title_keyframe;
+         DELETE FROM media_transcript_word;
+         DELETE FROM media_transcript;
+         DELETE FROM clip_disabled;
          DELETE FROM clip_audio_type;
          DELETE FROM clip_blend_mode;
          DELETE FROM clip_audio_effect;
@@ -530,6 +536,7 @@ fn write_clip_settings(
     frame_sampling::write(transaction, project)?;
     clip_pitch::write(transaction, project)?;
     clip_enable::write(transaction, project)?;
+    media_transcripts::write(transaction, project)?;
     clip_groups::write(transaction, project)
 }
 

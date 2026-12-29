@@ -427,6 +427,13 @@ pub(super) fn launcher_actions(ui: &PrismStudio) -> Vec<CommandItem> {
             ui.get_media_cards().row_count() > 0,
         ),
         (
+            "media.transcribe",
+            "Transcribe source",
+            "Recognise the selected media's speech on this computer, to edit it by its words",
+            "",
+            ui.get_selected_media_index() >= 0,
+        ),
+        (
             "media.find_similar",
             "Find similar visuals",
             "List media that looks like the selected media",

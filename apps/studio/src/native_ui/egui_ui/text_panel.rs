@@ -29,8 +29,12 @@ impl Studio {
                 en("Transcript"),
                 en("The captions as words: select words to cut them from the sequence"),
             ),
+            (
+                en("Source"),
+                en("The Source monitor clip's transcript: select words to edit them in"),
+            ),
         ]) {
-            let width = if index == 0 { 60.0 } else { 90.0 };
+            let width = if index == 1 { 90.0 } else { 64.0 };
             let rect = Rect::from_min_size(pos2(x, switch.top() + 3.0), vec2(width, 24.0));
             x += width + 2.0;
             if Action::new(label)
@@ -44,6 +48,10 @@ impl Studio {
             }
         }
         let body = Rect::from_min_max(pos2(body.left(), switch.bottom()), body.max);
+        if view == 2 {
+            self.source_transcript_view(ui, body);
+            return;
+        }
         if view == 1 {
             self.transcript_view(ui, body);
             return;

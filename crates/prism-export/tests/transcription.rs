@@ -119,3 +119,97 @@ fn a_sequence_transcribes_locally_at_its_timeline_times() -> TestResult {
     std::fs::remove_dir_all(folder)?;
     Ok(())
 }
+
+/// One media file transcribes in its own time (#718), and a file without
+/// sound gives no captions before whisper is ever asked.
+#[test]
+#[ignore = "requires PRISM_FFMPEG and PRISM_FFPROBE; recognition also PRISM_WHISPER and PRISM_WHISPER_MODEL"]
+fn a_media_file_transcribes_in_its_own_time() -> TestResult {
+    let ffmpeg = variable("PRISM_FFMPEG").ok_or("PRISM_FFMPEG is not set")?;
+    let ffprobe = variable("PRISM_FFPROBE").ok_or("PRISM_FFPROBE is not set")?;
+    let folder =
+        std::env::temp_dir().join(format!("prism-media-transcription-{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&folder);
+    let work = folder.join("work");
+    std::fs::create_dir_all(&work)?;
+    let five = RationalTime::from_integer(5);
+
+    // Picture only: nothing to recognise, and no whisper needed.
+    let silent = folder.join("silent.mp4");
+    let status = Command::new(&ffmpeg)
+        .args([
+            "-v",
+            "error",
+            "-y",
+            "-f",
+            "lavfi",
+            "-i",
+            "testsrc=size=64x36:rate=25",
+        ])
+        .args(["-t", "1", "-pix_fmt", "yuv420p"])
+        .arg(&silent)
+        .status()?;
+    assert!(status.success(), "could not prepare the silent file");
+    let nobody = SequenceTranscriber::new(
+        &ffmpeg,
+        &ffprobe,
+        WhisperTranscriber::new("/no/whisper", "/no/model.bin"),
+    );
+    let none = nobody.transcribe_media(&silent, five, "auto", &work, &ExportCancellation::new())?;
+    assert!(none.is_empty());
+
+    let (Some(whisper), Some(model)) = (variable("PRISM_WHISPER"), variable("PRISM_WHISPER_MODEL"))
+    else {
+        eprintln!("skipped recognition: PRISM_WHISPER and PRISM_WHISPER_MODEL are not set");
+        return Ok(());
+    };
+    let spoken = folder.join("spoken.aiff");
+    let said = Command::new("say")
+        .arg("-o")
+        .arg(&spoken)
+        .arg("The quick brown fox jumps over the lazy dog.")
+        .status();
+    if !said.is_ok_and(|status| status.success()) {
+        eprintln!("skipped recognition: the say command is unavailable");
+        return Ok(());
+    }
+    // A second of silence, then the speech, in a 5 s file.
+    let media = folder.join("speech.wav");
+    let status = Command::new(&ffmpeg)
+        .args(["-v", "error", "-y", "-i"])
+        .arg(&spoken)
+        .args([
+            "-af",
+            "adelay=1000,apad",
+            "-t",
+            "5",
+            "-ar",
+            "48000",
+            "-ac",
+            "1",
+        ])
+        .arg(&media)
+        .status()?;
+    assert!(status.success(), "could not prepare the speech");
+    let transcriber =
+        SequenceTranscriber::new(&ffmpeg, &ffprobe, WhisperTranscriber::new(&whisper, &model));
+    let captions =
+        transcriber.transcribe_media(&media, five, "auto", &work, &ExportCancellation::new())?;
+    let text = captions
+        .iter()
+        .map(|caption| caption.text.to_lowercase())
+        .collect::<Vec<_>>()
+        .join(" ");
+    assert!(text.contains("fox") && text.contains("lazy dog"), "{text}");
+    let first = captions.first().ok_or("no cues")?.start.as_seconds_f64();
+    assert!(
+        (0.5..=2.0).contains(&first),
+        "the first cue starts at {first} s"
+    );
+    assert!(
+        captions.iter().any(|caption| !caption.words.is_empty()),
+        "word timing kept"
+    );
+    std::fs::remove_dir_all(folder)?;
+    Ok(())
+}
