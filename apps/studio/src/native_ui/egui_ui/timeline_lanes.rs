@@ -223,7 +223,7 @@ impl Studio {
         if self.ui.get_active_tool().as_str() == "H" {
             self.hand_layer(ui, area, view);
         }
-        self.media_drop(ui, area, view, tracks.len());
+        self.media_drop(ui, area, view, tracks);
     }
 
     /// Transitions (dissolves and crossfades), drawn over the clips they join.
@@ -997,7 +997,8 @@ impl Studio {
 
     /// While media is dragged from the Project panel: highlight the track
     /// and time it would land at; on release over a track, drop it there.
-    fn media_drop(&self, ui: &Ui, area: Rect, view: View, track_count: usize) {
+    fn media_drop(&self, ui: &Ui, area: Rect, view: View, tracks: &[TrackItem]) {
+        let track_count = tracks.len();
         let dragging = self.ui.get_dragging_media();
         if dragging < 0 {
             return;
@@ -1029,13 +1030,42 @@ impl Studio {
             painter.vline(pos.x, band.y_range(), Stroke::new(2.0, theme::ACCENT_TEXT));
         }
         if ui.input(|input| input.pointer.primary_released()) {
-            if on_track {
+            // Alt/Option over a clip replaces it (#696).
+            let over_clip = (on_track && ui.input(|input| input.modifiers.alt))
+                .then(|| clip_under(&self.ui, tracks, view.ratio(pos.x), row))
+                .flatten();
+            if let Some(clip) = over_clip {
+                self.ui.set_selected_clip_index(clip);
+                self.ui.invoke_clip_selected(clip);
+                self.ui.set_selected_media_index(dragging);
+                self.ui
+                    .invoke_command_invoked("clip.replace_dropped".into());
+            } else if on_track {
                 self.ui
                     .invoke_media_dropped(dragging, view.ratio(pos.x), row);
             }
             self.ui.set_dragging_media(-1);
         }
     }
+}
+
+/// The timeline clip on display row `row` at sequence position `ratio`, by
+/// index.
+fn clip_under(
+    ui: &crate::native_ui::PrismStudio,
+    tracks: &[TrackItem],
+    ratio: f32,
+    row: i32,
+) -> Option<i32> {
+    let row = i32::try_from(tracks.iter().position(|track| track.display_row == row)?).ok()?;
+    ui.get_timeline_clips()
+        .iter()
+        .position(|clip| {
+            clip.row == row
+                && clip.start_ratio <= ratio
+                && ratio < clip.start_ratio + clip.width_ratio
+        })
+        .and_then(|index| i32::try_from(index).ok())
 }
 
 fn zoom_at(ui: &crate::native_ui::PrismStudio, view: View, x: f32) {
@@ -1066,5 +1096,47 @@ mod tests {
         assert_eq!(edge_mode("V", true), "in");
         assert_eq!(edge_mode("B", false), "ripple_out");
         assert_eq!(edge_mode("X", true), "stretch_in");
+    }
+}
+
+#[cfg(test)]
+mod clip_under_tests {
+    use super::clip_under;
+    use crate::native_ui::{PrismStudio, TimelineClipItem, TrackItem, toolkit};
+
+    #[test]
+    fn finds_the_clip_under_a_drop_by_display_row() -> Result<(), Box<dyn std::error::Error>> {
+        let ui = PrismStudio::new()?;
+        // V1 is model row 0 shown on display row 1; A1 the reverse.
+        let tracks = [
+            TrackItem {
+                display_row: 1,
+                ..Default::default()
+            },
+            TrackItem {
+                display_row: 0,
+                audio: true,
+                ..Default::default()
+            },
+        ];
+        ui.set_timeline_clips(toolkit::list(vec![
+            TimelineClipItem {
+                row: 0,
+                start_ratio: 0.2,
+                width_ratio: 0.3,
+                ..Default::default()
+            },
+            TimelineClipItem {
+                row: 1,
+                start_ratio: 0.2,
+                width_ratio: 0.3,
+                ..Default::default()
+            },
+        ]));
+        assert_eq!(clip_under(&ui, &tracks, 0.3, 1), Some(0));
+        assert_eq!(clip_under(&ui, &tracks, 0.3, 0), Some(1));
+        assert_eq!(clip_under(&ui, &tracks, 0.6, 1), None, "past its end");
+        assert_eq!(clip_under(&ui, &tracks, 0.3, 5), None, "no such row");
+        Ok(())
     }
 }

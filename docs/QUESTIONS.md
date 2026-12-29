@@ -6691,3 +6691,32 @@ Premiere.**
   and inserts 2 s into 4 s at 50%, picture and sound, in one undo step,
   with the playhead at the end; refuses 1200%; back-times to sequence Out;
   fills In to Out from source In; and places from In alone.
+
+## Replace Edit (#696)
+
+**Question.** Trying another take meant deleting the clip and editing the
+new one in, losing its effects, keyframes, fades, speed and links.
+Premiere's Replace With Clip (and Alt-drag from the Project panel) and
+Avid's Replace swap the media and keep the rest. How should Prism do it?
+
+**Answer (the recommended design, chosen 2026-12-29).**
+- **Clip › Replace With Clip › From Source Monitor:** the selected clip
+  plays the Source monitor's media from source In.
+- **… › From Source Monitor, Match Frame:** the Source monitor's current
+  frame plays at the playhead, which must be over the clip.
+- **Alt/Option-drop** of a Project item onto a timeline clip replaces that
+  clip with the item from its start; a plain drop still edits as before.
+- **What stays:** place, length, speed, transform, effects, keyframes,
+  fades and links (the engine's `SetClipSource`). A frame hold is released,
+  since it pointed into the old media.
+- **Linked partners** are replaced too, unless Linked Selection is off; a
+  partner placed earlier or later than the clip stays in step with it in
+  the new media. The new media must have a stream of each replaced clip's
+  kind ("no sound for the linked audio clip").
+- **Refused:** past the end or before the start of the new media ("Not
+  enough media"), or Match Frame with the playhead off the clip; nothing
+  changes. One undoable step.
+- **Tests.** `replace_edit_tests.rs` replaces picture and sound from source
+  In in one undo step, matches a frame to the playhead, refuses each case
+  above and a picture-only file, and replaces from a dropped item's start;
+  `clip_under` finds the clip under a drop by display row.
