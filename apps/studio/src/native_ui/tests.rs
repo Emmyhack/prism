@@ -82,9 +82,17 @@ fn transformed_program_preview_matches_golden_frame() -> Result<(), Box<dyn std:
         }
         std::thread::sleep(std::time::Duration::from_millis(10));
     };
-    assert_eq!(
-        frame.sha256(),
-        "a61fed5c6d9c4b57e0981a93ba91d6d248743e79c09fc50856897f63760d465b"
+    // Scalers change their exact output between FFmpeg releases, so a
+    // golden is kept per release (9.0.2, then 9.1), as the export goldens
+    // are (#688); the frame must match one of them completely.
+    let goldens = [
+        "a61fed5c6d9c4b57e0981a93ba91d6d248743e79c09fc50856897f63760d465b",
+        "844b3fdd52597e6e73d39f844e1519f37a59ecad84fb167335cbb9c739d4ce03",
+    ];
+    let hash = frame.sha256();
+    assert!(
+        goldens.contains(&hash.as_str()),
+        "{hash} matches no known golden: {goldens:?}"
     );
     Ok(())
 }
