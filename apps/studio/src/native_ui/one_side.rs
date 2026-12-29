@@ -42,6 +42,7 @@ fn expands_links(command: &Command) -> bool {
         | Command::MoveClipToTrack { .. }
         | Command::TrimClip { .. }
         | Command::RippleTrim { .. }
+        | Command::RippleTrimClips { .. }
         | Command::SlipClip { .. }
         | Command::SlideEdit { .. }
         | Command::RollEdit { .. }

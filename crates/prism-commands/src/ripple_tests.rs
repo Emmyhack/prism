@@ -294,3 +294,71 @@ fn a_track_with_sync_lock_off_stays_put_unless_it_is_edited()
     assert_eq!(clip(&edited, Z).map(|c| c.0), Some(s(4)), "still synced");
     Ok(())
 }
+
+fn ripple_many(
+    fixture: &Fixture,
+    clips: &[(usize, usize)],
+    edge: ClipEdge,
+    delta: RationalTime,
+) -> Command {
+    Command::RippleTrimClips {
+        sequence_id: fixture.sequence_id,
+        clips: clips
+            .iter()
+            .map(|&(index, track)| super::ClipRef {
+                track_id: fixture.tracks[track],
+                clip_id: fixture.clips[index],
+            })
+            .collect(),
+        edge,
+        delta,
+    }
+}
+
+#[test]
+fn trimming_several_tracks_ripples_later_material_once() -> Result<(), Box<dyn std::error::Error>> {
+    // A ends at 2 s on the video track, W at 3 s on another audio track;
+    // both tails grow a second, and everything from 2 s on moves once.
+    let mut fixture = fixture()?;
+    let command = ripple_many(&fixture, &[(A, 0), (W, 2)], ClipEdge::End, s(1));
+    let events = CommandEngine::execute(&mut fixture.project, command)?;
+    assert_eq!(
+        events,
+        vec![Event::ClipRippleTrimmed {
+            id: fixture.clips[A],
+            shift: s(1)
+        }]
+    );
+    assert_eq!(clip(&fixture, A), Some((s(0), s(1), s(3))));
+    assert_eq!(clip(&fixture, X), Some((s(0), s(1), s(3))), "A's partner");
+    assert_eq!(clip(&fixture, W), Some((s(1), s(1), s(3))));
+    assert_eq!(clip(&fixture, B).map(|c| c.0), Some(s(3)));
+    assert_eq!(clip(&fixture, Y).map(|c| c.0), Some(s(3)));
+    assert_eq!(clip(&fixture, Z).map(|c| c.0), Some(s(4)), "shifted once");
+    assert_eq!(clip(&fixture, L).map(|c| c.0), Some(s(4)), "locked");
+
+    // Two separate ripples would have moved Z twice.
+    let mut separate = self::fixture()?;
+    let commands = vec![
+        ripple(&separate, A, 0, ClipEdge::End, s(1)),
+        ripple(&separate, W, 2, ClipEdge::End, s(1)),
+    ];
+    CommandEngine::execute_transaction(&mut separate.project, "Two", commands)?;
+    assert_eq!(clip(&separate, Z).map(|c| c.0), Some(s(5)));
+    Ok(())
+}
+
+#[test]
+fn a_partner_named_twice_is_trimmed_once() -> Result<(), Box<dyn std::error::Error>> {
+    let mut fixture = fixture()?;
+    let command = ripple_many(&fixture, &[(B, 0), (Y, 1)], ClipEdge::Start, s(1));
+    CommandEngine::execute(&mut fixture.project, command)?;
+    assert_eq!(clip(&fixture, B), Some((s(2), s(2), s(1))));
+    assert_eq!(clip(&fixture, Y), Some((s(2), s(2), s(1))));
+    let empty = ripple_many(&fixture, &[], ClipEdge::End, s(1));
+    assert!(matches!(
+        CommandEngine::execute(&mut fixture.project, empty),
+        Err(CommandError::InvalidTime { field: "clips", .. })
+    ));
+    Ok(())
+}

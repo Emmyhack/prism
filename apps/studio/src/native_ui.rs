@@ -1314,6 +1314,8 @@ mod transcription_ui;
 mod workspaces;
 use snapping::Drag;
 mod media_drop;
+#[cfg(test)]
+mod multi_trim_tests;
 mod path_shapes;
 mod planar_tracking;
 mod playback_resolution;

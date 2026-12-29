@@ -745,6 +745,7 @@
     "Showing track volume": "Volume des pistes affiché",
     "Hiding track volume": "Volume des pistes masqué",
     "Deleted the keyframe": "Image clé supprimée",
+    "Trimming {}": "Raccord sur {}",
     "From Source Monitor": "Depuis le moniteur source",
     "From Source Monitor, Match Frame": "Depuis le moniteur source, image correspondante",
     "Clips are appended in selection order to the first unlocked video and audio tracks.": "Les clips sont ajoutés à la fin, dans l’ordre de sélection, sur les premières pistes vidéo et audio non verrouillées.",
