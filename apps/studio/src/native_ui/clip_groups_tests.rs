@@ -62,6 +62,22 @@ fn grouped_clips_select_and_delete_together() -> TestResult {
     assert_eq!(selected(&ui), 2);
     ui.invoke_command_invoked("clip.group".into());
     assert_eq!(ui.get_feedback().as_str(), "Grouped 2 clips");
+    // The two grouped clips carry the group badge (#708); the sound does
+    // not, until undo and redo take it away and bring it back.
+    let grouped = || -> Vec<bool> {
+        use crate::native_ui::toolkit::Model as _;
+        ui.get_timeline_clips()
+            .iter()
+            .map(|clip| clip.grouped)
+            .collect()
+    };
+    assert_eq!(grouped(), [true, true, false, false]);
+    ui.invoke_command_invoked("edit.undo".into());
+    assert_eq!(grouped(), [false; 4]);
+    ui.invoke_command_invoked("edit.redo".into());
+    assert_eq!(grouped(), [true, true, false, false]);
+    ui.invoke_clip_selected(0);
+    ui.invoke_clip_extend_selected(1);
 
     // A click on either selects both; Alt-click selects one.
     ui.invoke_clip_selected(1);

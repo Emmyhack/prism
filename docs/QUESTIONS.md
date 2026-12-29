@@ -6845,3 +6845,21 @@ with Left and Swap Channels effects. How should Prism?
   levels on each side through the mix: each effect routes them as named,
   and two swaps cancel out. The persistence round trip keeps them on
   clips and as track inserts. The Effects browser lists and finds them.
+
+## Group badge (#708)
+
+**Question.** Clip groups (#613) couldn't be seen on the timeline: a clip
+looked grouped only when a click selected more than expected. How should
+Prism show them?
+
+**Answer (the recommended design, chosen 2026-12-29).**
+- A grouped clip shows a small group icon (four corner brackets around
+  two blocks) in its top-right corner, left of the link badge, in the
+  clip text colour. The out-of-sync badge sits left of both.
+- Hovering it explains: "Grouped · a click selects the group, Alt-click
+  one clip, Ctrl/⌘+Shift+G ungroups".
+- It appears and disappears with Group, Ungroup, undo and redo, like the
+  link badge.
+- **Tests.** `clip_groups_tests.rs` checks the badge is on the two grouped
+  clips and not their sound, and follows undo and redo. The icon test
+  rasterizes the new icon.

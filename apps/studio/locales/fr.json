@@ -749,6 +749,7 @@
     "Fill Left with Right": "Remplir la gauche avec la droite",
     "Fill Right with Left": "Remplir la droite avec la gauche",
     "Swap Channels": "Permuter les canaux",
+    "Grouped · a click selects the group, Alt-click one clip, Ctrl/⌘+Shift+G ungroups": "Groupé · un clic sélectionne le groupe, Alt-clic un seul clip, Ctrl/⌘+Maj+G dissocie",
     "Audio · the right channel on both sides": "Audio · le canal droit des deux côtés",
     "Audio · the left channel on both sides": "Audio · le canal gauche des deux côtés",
     "Audio · left and right trade places": "Audio · la gauche et la droite échangent leur place",
