@@ -215,7 +215,12 @@ impl Writer {
             fcp_time(clip.duration),
             if audio { "audio" } else { "video" },
             if audio { " audioRole=\"dialogue\"" } else { "" },
-            if track.enabled { "" } else { " enabled=\"0\"" },
+            // A hidden track is written as every clip off (#684).
+            if track.enabled && clip.enabled {
+                ""
+            } else {
+                " enabled=\"0\""
+            },
         );
         let normal = RationalTime::from_integer(1);
         if clip.held || clip.speed != normal {

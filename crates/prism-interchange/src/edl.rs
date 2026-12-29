@@ -31,7 +31,14 @@ pub fn write_edl(timeline: &Timeline) -> Result<(String, Report), InterchangeErr
         .tracks
         .iter()
         .filter(|track| track.kind == TrackKind::Video);
-    let track = videos.next();
+    let enabled = videos.next().map(without_disabled);
+    let track = enabled.as_ref().map(|(track, _)| track);
+    report.count(
+        enabled.as_ref().map_or(0, |(_, disabled)| *disabled),
+        "disabled clip was",
+        "disabled clips were",
+        "left out as black: an EDL cannot switch a clip off",
+    );
     report.count(
         videos.count(),
         "other video track was",
@@ -84,6 +91,32 @@ pub fn write_edl(timeline: &Timeline) -> Result<(String, Report), InterchangeErr
         report.note("Times between frames were rounded to the nearest frame");
     }
     Ok((writer.text, report))
+}
+
+/// `track` with its disabled clips made gaps and the transitions touching
+/// them dropped, and how many clips that was (#684).
+fn without_disabled(track: &Track) -> (Track, usize) {
+    let items = &track.items;
+    let off = |index: Option<usize>| {
+        index
+            .and_then(|index| items.get(index))
+            .is_some_and(|item| matches!(item, Item::Clip(clip) if !clip.enabled))
+    };
+    let mut kept = Vec::with_capacity(items.len());
+    let mut disabled = 0;
+    for (index, item) in items.iter().enumerate() {
+        match item {
+            Item::Clip(clip) if !clip.enabled => {
+                disabled += 1;
+                kept.push(Item::Gap(clip.duration));
+            }
+            Item::Transition(_) if off(index.checked_sub(1)) || off(Some(index + 1)) => {}
+            _ => kept.push(item.clone()),
+        }
+    }
+    let mut track = track.clone();
+    track.items = kept;
+    (track, disabled)
 }
 
 /// An EDL title: one line, at most 70 characters.

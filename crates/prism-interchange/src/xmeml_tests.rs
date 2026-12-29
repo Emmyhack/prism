@@ -22,6 +22,7 @@ fn clip(path: &str, start: RationalTime, duration: RationalTime) -> Clip {
         held: false,
         markers: Vec::new(),
         link: None,
+        enabled: true,
     }
 }
 
@@ -171,10 +172,7 @@ fn a_premiere_timeline_becomes_tracks() -> Result<(), InterchangeError> {
     assert_eq!(timeline.canvas, Some((1920, 1080)));
     assert_eq!(
         report.lines(),
-        [
-            "1 generator (colour matte, title or the like) was left out as a gap",
-            "1 disabled clip was imported enabled"
-        ]
+        ["1 generator (colour matte, title or the like) was left out as a gap"]
     );
     assert_eq!(timeline.markers.len(), 1);
     assert_eq!(timeline.markers[0].time, film(192));
@@ -225,6 +223,8 @@ fn a_premiere_timeline_becomes_tracks() -> Result<(), InterchangeError> {
     };
     assert_eq!(last.path, interview.path);
     assert_eq!(last.link, None);
+    // Switched off in Premiere, it comes in disabled (#684).
+    assert!(!last.enabled && interview.enabled && street.enabled);
     let Item::Clip(sound) = &timeline.tracks[2].items[0] else {
         return Err(InterchangeError::Io("no sound".into()));
     };

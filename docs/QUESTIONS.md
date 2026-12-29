@@ -5571,7 +5571,7 @@ Resolved 2026-12-27 (#583):
   is -1 meets a transition there, and the cut is placed by the transition's
   alignment, as Premiere writes it. Clips joined by `link` become one link
   group. Generators (colour mattes, titles) and nested sequences become
-  gaps, reversed clips play forwards, disabled clips are imported enabled,
+  gaps, reversed clips play forwards, disabled clips stay disabled (#684),
   overlapping clips and transitions from or to nothing are left out, and
   unknown transitions become a dissolve or crossfade, each reported.
 - **Where.** Studio's File › Export Timeline… and Import Timeline…, and
@@ -6521,7 +6521,8 @@ but nothing per clip. How should it work?
   - Loudness measurement, the mix `render_sequence_audio` returns, and the
     audio transcription hears did not read interpreted frame rates (#668)
     as export does; they now read `for_output` too.
-- **Out of scope:** carrying the setting through XML and EDL interchange.
+- **Interchange** carries the setting: see "Clip Enable in interchange
+  (#684)".
 - **Tests.**
   - The real-media test puts a dark clip with a 440 Hz tone under a bright
     clip with a 1 kHz tone. With the bright clips disabled, the export
@@ -6537,3 +6538,30 @@ but nothing per clip. How should it work?
   - A Studio test selects a clip and runs Enable twice. The linked partner
     follows, the timeline marks both, Program shows nothing at that time,
     and undo and redo work.
+
+## Clip Enable in interchange (#684)
+
+**Question.** Clip Enable (#682) stopped at Prism's own files. A disabled
+clip came back enabled from OpenTimelineIO, FCPXML and Final Cut Pro 7 XML,
+and clips other editors had switched off were imported enabled with a
+report line. How should interchange carry it?
+
+**Answer (the recommended design, chosen 2026-12-29).**
+- The neutral timeline's clip gains `enabled`, read from the project.
+- **OpenTimelineIO:** the clip's own `enabled`, written and read.
+- **Final Cut Pro 7 XML:** the clipitem's `<enabled>`, written and read; the
+  "imported enabled" report line is gone.
+- **FCPXML:** a clip's `enabled="0"`, written and read. FCPXML has no track
+  switch, so a hidden track is still written as every clip off. Reading,
+  a lane whose clips are all off is a hidden track with its clips on, as
+  before; a lane with some clips off keeps those clips disabled.
+- **EDL** cannot switch a clip off. A disabled clip on the one video track
+  written is left out as black, with any transition touching it, which is
+  what plays, and the report says how many were.
+- **Import** disables those clips in the same undoable step as the rest,
+  before tracks lock.
+- **Tests.** The shared round-trip sequence now has a disabled clip; the
+  OpenTimelineIO, FCPXML and XML round trips each bring it back disabled,
+  and all three fail when import ignores the setting. Premiere's sample
+  file's switched-off clip imports disabled. An EDL test shows a disabled
+  clip and its dissolve left out as black.
