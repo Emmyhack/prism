@@ -5,8 +5,10 @@
 //!
 //! "Collect and copy" copies whole files, each checked against the original
 //! by SHA-256. "Trim to used ranges" keeps only the part of each file the
-//! timeline uses plus handles, re-encoded to `ProRes` 422 HQ (or 24-bit sound for
-//! sound) so it starts on the exact frame; clips are moved to match. Media
+//! timeline uses plus handles, re-encoded to the chosen codec (`ProRes` 422
+//! HQ unless another is picked; 24-bit sound for sound) so it starts on the
+//! exact frame, with the original's timecode moved on to match (#723);
+//! clips are moved to match. Media
 //! whose timing depends on the whole file (multicam angles, time remaps,
 //! frame holds, stabilisation, source markers), stills, and media trimming
 //! would hardly shorten are copied whole. Missing files are reported and
@@ -14,7 +16,10 @@
 
 use super::{NativeExportRuntime, PrismStudio, media_tool};
 use prism_core::{LutId, MediaAssetId};
-use prism_media::{FfprobeInspector, StreamKind, TrimRequest, copy_file_verified, trim_media};
+use prism_media::{
+    FfprobeInspector, StreamKind, TrimCodec, TrimRequest, copy_file_verified, shifted_timecode,
+    trim_media,
+};
 use prism_project::Project;
 use prism_timeline::RationalTime;
 use std::collections::{BTreeMap, BTreeSet};
@@ -40,6 +45,8 @@ pub(super) struct ManagerOptions {
     pub(super) include_proxies: bool,
     /// The folder the collected project's folder goes in.
     pub(super) destination: Option<PathBuf>,
+    /// The codec trimmed pictures are written in.
+    pub(super) codec: TrimCodec,
 }
 
 impl Default for ManagerOptions {
@@ -50,12 +57,13 @@ impl Default for ManagerOptions {
             exclude_unused: true,
             include_proxies: false,
             destination: None,
+            codec: TrimCodec::default(),
         }
     }
 }
 
 /// What probing a media file found.
-#[derive(Clone, Copy, Debug, PartialEq)]
+#[derive(Clone, Debug, PartialEq)]
 pub(super) struct MediaFacts {
     /// Whether it has a picture.
     pub(super) video: bool,
@@ -63,6 +71,8 @@ pub(super) struct MediaFacts {
     pub(super) rate: Option<RationalTime>,
     /// Its length.
     pub(super) length: RationalTime,
+    /// The timecode of its first frame, when it records one.
+    pub(super) timecode: Option<String>,
 }
 
 /// How one media file is brought over.
@@ -75,6 +85,8 @@ enum Action {
         start: RationalTime,
         duration: RationalTime,
         video: bool,
+        /// The copy's first timecode: the original's moved on by `start`.
+        timecode: Option<String>,
     },
 }
 
@@ -258,6 +270,9 @@ fn plan(
                             start,
                             duration: kept,
                             video: facts.video,
+                            timecode: facts.timecode.as_deref().zip(facts.rate).and_then(
+                                |(timecode, rate)| shifted_timecode(timecode, rate, start),
+                            ),
                         }
                     }
                 }
@@ -425,6 +440,35 @@ impl Run<'_> {
     }
 }
 
+/// The report's line for a trimmed copy: where it came from and, for a
+/// picture, its codec and first timecode.
+fn trimmed_line(item: &PlanItem, codec: TrimCodec, action: &Action) -> String {
+    let Action::Trim {
+        start,
+        duration,
+        video,
+        timecode,
+    } = action
+    else {
+        return String::new();
+    };
+    let mut line = format!(
+        "TRIMMED  {}  from {:.3} s for {:.3} s of {}",
+        item.target.display(),
+        start.as_seconds_f64(),
+        duration.as_seconds_f64(),
+        item.source.display()
+    );
+    if *video {
+        let _ = write!(line, "  ({}", codec.label());
+        if let Some(timecode) = timecode {
+            let _ = write!(line, ", timecode {timecode}");
+        }
+        line.push(')');
+    }
+    line
+}
+
 /// Runs `plan` into `folder` and saves the collected project there.
 fn collect(
     project: &Project,
@@ -447,6 +491,9 @@ fn collect(
             video: video.is_some(),
             rate: video.and_then(|video| video.average_frame_rate.or(video.nominal_frame_rate)),
             length: metadata.duration?,
+            timecode: video
+                .and_then(|video| video.timecode.clone())
+                .or_else(|| metadata.tags.get("timecode").cloned()),
         })
     });
     for sub in ["Media", "Proxies", "LUTs"] {
@@ -475,6 +522,7 @@ fn collect(
                 start,
                 duration,
                 video,
+                timecode,
             } => {
                 run.step("trimming", &item.source);
                 trim_media(
@@ -485,17 +533,14 @@ fn collect(
                         duration: *duration,
                         output: folder.join(&item.target),
                         video: *video,
+                        codec: options.codec,
+                        timecode: timecode.clone(),
                     },
                     cancelled,
                 )
                 .map_err(|error| error.to_string())?;
-                run.lines.push(format!(
-                    "TRIMMED  {}  from {:.3} s for {:.3} s of {}",
-                    item.target.display(),
-                    start.as_seconds_f64(),
-                    duration.as_seconds_f64(),
-                    item.source.display()
-                ));
+                run.lines
+                    .push(trimmed_line(item, options.codec, &item.action));
             }
         }
         if let Some((proxy, target)) = &item.proxy {
@@ -681,8 +726,8 @@ impl NativeExportRuntime {
 #[cfg(test)]
 mod tests {
     use super::{
-        Action, ManagerOptions, MediaFacts, collected_folder, collected_project, frame_floor, plan,
-        unique,
+        Action, FfprobeInspector, ManagerOptions, MediaFacts, StreamKind, TrimCodec,
+        collected_folder, collected_project, frame_floor, plan, unique,
     };
     use prism_core::{ClipId, MediaAssetId, SequenceId, TrackId};
     use prism_project::{Clip, MediaAsset, Project, Sequence, Track};
@@ -801,6 +846,7 @@ mod tests {
                 video: true,
                 rate: Some(RationalTime::from_integer(25)),
                 length: RationalTime::from_integer(if path == long { 600 } else { 10 }),
+                timecode: Some("10:00:00:00".to_owned()),
             })
         };
         let planned = plan(&project, &options, &mut probe);
@@ -820,6 +866,7 @@ mod tests {
                 start: RationalTime::from_integer(99),
                 duration: RationalTime::from_integer(107),
                 video: true,
+                timecode: Some("10:01:39:00".to_owned()),
             }
         );
         let short_item = planned
@@ -895,7 +942,7 @@ mod tests {
             std::process::id()
         ));
         std::fs::create_dir_all(&folder)?;
-        let movie = folder.join("count.mp4");
+        let movie = folder.join("count.mov");
         let sound = folder.join("tone.wav");
         let ffmpeg = super::media_tool("ffmpeg");
         let made = std::process::Command::new(&ffmpeg)
@@ -920,6 +967,8 @@ mod tests {
                 "2",
                 "-c:a",
                 "aac",
+                "-timecode",
+                "01:00:00;00",
             ])
             .arg(&movie)
             .status()?
@@ -1027,6 +1076,45 @@ mod tests {
         assert!(tone.source_path.ends_with("Media/tone.wav"));
         assert!((length(&tone.source_path)? - 3.0).abs() < 0.05);
         assert!(target.join("Project Manager report.txt").is_file());
+
+        // The copy's timecode starts where it was cut (#723): 9.009 s, 270
+        // frames, after the original's 01:00:00;00.
+        let probe = |path: &str, codec: &str| -> Result<(), Box<dyn std::error::Error>> {
+            let metadata =
+                FfprobeInspector::new(super::media_tool("ffprobe")).inspect(Path::new(path))?;
+            let (stream, video) = metadata
+                .streams
+                .iter()
+                .find_map(|stream| match &stream.kind {
+                    StreamKind::Video(video) => Some((stream, video)),
+                    _ => None,
+                })
+                .ok_or("no picture")?;
+            let timecode = video
+                .timecode
+                .clone()
+                .or_else(|| metadata.tags.get("timecode").cloned());
+            assert_eq!(timecode.as_deref(), Some("01:00:09;00"));
+            assert_eq!(stream.codec.as_deref(), Some(codec));
+            Ok(())
+        };
+        probe(&copy.source_path, "prores")?;
+        let smaller = folder.join("h264");
+        std::fs::create_dir_all(&smaller)?;
+        let (path, _) = super::collect(
+            &project,
+            &ManagerOptions {
+                codec: TrimCodec::H264,
+                ..options.clone()
+            },
+            &smaller,
+            &never,
+            &|_| {},
+        )?;
+        probe(
+            &prism_persistence::load(&path)?.media[&video_id].source_path,
+            "h264",
+        )?;
 
         // Collect and copy: whole files, byte for byte.
         let whole = folder.join("whole");

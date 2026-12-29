@@ -278,7 +278,7 @@ pub use catalog::{
     StreamKind, StreamMetadata, VideoMetadata, decode_stereo_waveform_artifact,
     decode_thumbnail_artifact, decode_waveform_artifact,
 };
-pub use collect::{TrimRequest, copy_file_verified, trim_media};
+pub use collect::{TrimCodec, TrimRequest, copy_file_verified, shifted_timecode, trim_media};
 pub use conform::{ConformRequest, FfmpegConformer, conform_rate, nearest_standard_rate};
 pub use encoder_listing::{ffmpeg_encoder_listing, lists_encoder};
 pub use h264::{H264Encoder, detect_h264_encoder, select_h264_encoder};
