@@ -692,6 +692,32 @@ impl Studio {
             );
             reserved = 14.0;
         }
+        // Grouped (#708): the group icon, left of the link badge.
+        if clip.grouped
+            && rect.width() >= 24.0 + reserved
+            && let Some(icon) = self.icons.get(ui.ctx(), "group", 12.0)
+        {
+            let badge = Rect::from_min_size(
+                pos2(rect.right() - 16.0 - reserved, rect.top() + 2.0),
+                vec2(12.0, 12.0),
+            );
+            painter.image(
+                icon.id(),
+                badge,
+                Rect::from_min_max(pos2(0.0, 0.0), pos2(1.0, 1.0)),
+                CLIP_TEXT,
+            );
+            ui.interact(
+                badge,
+                ui.id()
+                    .with(("group-badge", rect.min.x.to_bits(), rect.min.y.to_bits())),
+                Sense::hover(),
+            )
+            .on_hover_text(tr(
+                "Grouped · a click selects the group, Alt-click one clip, Ctrl/⌘+Shift+G ungroups",
+            ));
+            reserved += 14.0;
+        }
         // Out of step with its linked partner (#646): a red box with the
         // difference in frames, left of the link badge.
         if !clip.out_of_sync.is_empty() && rect.width() >= 40.0 {
