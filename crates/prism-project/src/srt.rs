@@ -95,8 +95,11 @@ fn cue_time(text: &str, webvtt: bool) -> Option<RationalTime> {
     }
 }
 
-fn webvtt_text(mut text: &str) -> String {
+/// A cue's plain text and the first voice (`<v Name>`) it names, which
+/// becomes the caption's speaker (#720).
+fn webvtt_text(mut text: &str) -> (String, Option<String>) {
     let mut plain = String::new();
+    let mut voice = None;
     while let Some((before, tag)) = text.split_once('<') {
         plain.push_str(before);
         let Some((tag, after)) = tag.split_once('>') else {
@@ -105,14 +108,19 @@ fn webvtt_text(mut text: &str) -> String {
             break;
         };
         if let Some(speaker) = tag.strip_prefix("v ") {
-            plain.push_str(speaker.trim());
-            plain.push_str(": ");
+            let name = unescape(speaker.trim());
+            if voice.is_none() && crate::speaker_is_valid(&name) {
+                voice = Some(name);
+            }
         }
         text = after;
     }
     plain.push_str(text);
-    plain
-        .replace("&nbsp;", " ")
+    (unescape(&plain), voice)
+}
+
+fn unescape(text: &str) -> String {
+    text.replace("&nbsp;", " ")
         .replace("&lt;", "<")
         .replace("&gt;", ">")
         .replace("&lrm;", "\u{200e}")
@@ -190,7 +198,11 @@ fn read_cues(text: &str, webvtt: bool) -> Result<Vec<Caption>, SrtError> {
             index += 1;
         }
         let text = text_lines.join("\n");
-        let text = if webvtt { webvtt_text(&text) } else { text };
+        let (text, speaker) = if webvtt {
+            webvtt_text(&text)
+        } else {
+            (text, None)
+        };
         if text.trim().is_empty() {
             return Err(error(timing_line, "the cue has no text"));
         }
@@ -203,6 +215,7 @@ fn read_cues(text: &str, webvtt: bool) -> Result<Vec<Caption>, SrtError> {
                 text,
                 words: Vec::new(),
                 style: None,
+                speaker,
             },
         ));
     }
@@ -239,17 +252,24 @@ fn write_cues(
     captions: &[Caption],
     separator: char,
     text: impl Fn(&str) -> String,
+    voices: bool,
 ) {
     let mut sorted: Vec<&Caption> = captions.iter().collect();
     sorted.sort_by_key(|caption| caption.start);
     for (number, caption) in sorted.iter().enumerate() {
         let end = caption.end().unwrap_or(caption.start);
-        let lines: Vec<String> = caption
+        let mut lines: Vec<String> = caption
             .text
             .lines()
             .filter(|line| !line.trim().is_empty())
             .map(&text)
             .collect();
+        // WebVTT names who speaks with a voice tag (#720).
+        if let (true, Some(speaker), Some(first)) =
+            (voices, caption.speaker.as_deref(), lines.first_mut())
+        {
+            *first = format!("<v {}>{first}", text(speaker));
+        }
         let _ = write!(
             out,
             "{}\n{} --> {}\n{}\n\n",
@@ -265,7 +285,7 @@ fn write_cues(
 #[must_use]
 pub fn write_srt(captions: &[Caption]) -> String {
     let mut out = String::new();
-    write_cues(&mut out, captions, ',', str::to_owned);
+    write_cues(&mut out, captions, ',', str::to_owned, false);
     out
 }
 
@@ -275,11 +295,17 @@ pub fn write_srt(captions: &[Caption]) -> String {
 #[must_use]
 pub fn write_webvtt(captions: &[Caption]) -> String {
     let mut out = String::from("WEBVTT\n\n");
-    write_cues(&mut out, captions, '.', |line| {
-        line.replace('&', "&amp;")
-            .replace('<', "&lt;")
-            .replace('>', "&gt;")
-    });
+    write_cues(
+        &mut out,
+        captions,
+        '.',
+        |line| {
+            line.replace('&', "&amp;")
+                .replace('<', "&lt;")
+                .replace('>', "&gt;")
+        },
+        true,
+    );
     out
 }
 
@@ -373,6 +399,7 @@ mod tests {
             text: "Third".to_owned(),
             words: Vec::new(),
             style: None,
+            speaker: None,
         };
         assert!(write_srt(&[caption]).starts_with("1\n00:00:00,333 --> 00:00:01,333\n"));
     }
@@ -395,6 +422,7 @@ mod webvtt_tests {
                     text: text.to_owned(),
                     words: Vec::new(),
                     style: None,
+                    speaker: None,
                 })
             };
         let captions = vec![
@@ -426,7 +454,16 @@ mod webvtt_tests {
         assert_eq!(captions.len(), 1);
         assert_eq!(captions[0].start, RationalTime::new(5, 4)?);
         assert_eq!(captions[0].duration, RationalTime::new(5, 4)?);
-        assert_eq!(captions[0].text, "Ada: Hello & welcome\nEveryone");
+        assert_eq!(captions[0].text, "Hello & welcome\nEveryone");
+        assert_eq!(captions[0].speaker.as_deref(), Some("Ada"));
+        // Written back, the speaker is a voice tag again.
+        let written = write_webvtt(&captions);
+        assert!(
+            written.contains("<v Ada>Hello &amp; welcome\nEveryone"),
+            "{written}"
+        );
+        assert_eq!(read_webvtt(&written)?[0].speaker.as_deref(), Some("Ada"));
+        assert!(!write_srt(&captions).contains("Ada"), "SRT has no voices");
 
         let overlap = format!("{source}\r\n00:02.000 --> 00:03.000\r\nOverlap");
         assert!(read_webvtt(&overlap).is_err());

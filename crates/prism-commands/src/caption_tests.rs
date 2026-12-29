@@ -19,6 +19,7 @@ fn caption(start: i64, duration: i64, text: &str) -> Caption {
         text: text.to_owned(),
         words: Vec::new(),
         style: None,
+        speaker: None,
     }
 }
 

@@ -135,13 +135,20 @@ pub(super) fn saved_language(store: Option<&Path>) -> String {
 
 /// Whether Translate to English was on before.
 pub(super) fn saved_translation(store: Option<&Path>) -> bool {
+    saved_flag(store, "translate")
+}
+
+/// Whether Identify Speakers was on: it is unless the store says
+/// `no-speakers` after the language.
+pub(super) fn saved_speakers(store: Option<&Path>) -> bool {
+    !saved_flag(store, "no-speakers")
+}
+
+/// Whether the store's lines after the language include `flag`.
+fn saved_flag(store: Option<&Path>, flag: &str) -> bool {
     store
         .and_then(|store| std::fs::read_to_string(store).ok())
-        .is_some_and(|text| {
-            text.lines()
-                .nth(1)
-                .is_some_and(|line| line.trim() == "translate")
-        })
+        .is_some_and(|text| text.lines().skip(1).any(|line| line.trim() == flag))
 }
 
 /// Whether `model` is one of whisper.cpp's English-only models
@@ -239,6 +246,20 @@ impl NativeExportRuntime {
                 }
                 self.start_media_transcription(ui)
             }
+            "caption.identify_speakers" => {
+                let speakers = !self.speech_speakers.get();
+                self.speech_speakers.set(speakers);
+                self.save_speech_settings()?;
+                ui.set_feedback(
+                    if speakers {
+                        "Transcribe will label who speaks"
+                    } else {
+                        "Transcribe will not label speakers"
+                    }
+                    .into(),
+                );
+                Ok(())
+            }
             "caption.translate_english" => {
                 let translate = !self.speech_translate.get();
                 self.speech_translate.set(translate);
@@ -284,6 +305,9 @@ impl NativeExportRuntime {
         let mut text = self.speech_language.borrow().clone();
         if self.speech_translate.get() {
             text.push_str("\ntranslate");
+        }
+        if !self.speech_speakers.get() {
+            text.push_str("\nno-speakers");
         }
         std::fs::write(store, text).map_err(|error| error.to_string())
     }
@@ -357,7 +381,8 @@ impl NativeExportRuntime {
             media_tool("ffmpeg"),
             media_tool("ffprobe"),
             WhisperTranscriber::new(whisper_executable(), model).translating(translated),
-        );
+        )
+        .identifying_speakers(self.speech_speakers.get());
         let folder = std::env::temp_dir().join(format!(
             "prism-transcribe-{}-{}",
             std::process::id(),

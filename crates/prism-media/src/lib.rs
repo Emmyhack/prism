@@ -265,6 +265,7 @@ mod pixel_aspect;
 mod probe;
 mod proxy;
 mod reverse;
+mod speakers;
 mod speech;
 
 pub use camera_card::{
@@ -314,6 +315,7 @@ pub use proxy::{
     ProxyStatus, proxy_status, select_media_source,
 };
 pub use reverse::{FfmpegReverseRenderer, ReverseRequest};
+pub use speakers::{identify_speakers, speakers_of};
 pub use speech::{
     MAX_TRANSCRIPT_BYTES, RecognisedWord, SpeechActivity, WhisperTranscriber, parse_words,
     recognised_words,

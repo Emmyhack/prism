@@ -226,6 +226,50 @@ const FRAME_SECONDS: f64 = 0.01;
 /// Kept around speech so cues don't clip the first and last sounds.
 const PAD_SECONDS: f64 = 0.15;
 
+/// The rate and samples of a 16-bit mono PCM WAV file.
+///
+/// # Errors
+///
+/// Returns [`MediaError::Transcription`] when the file is not 16-bit mono
+/// PCM WAV, and I/O errors.
+pub(crate) fn read_wav16(path: &Path) -> Result<(u32, Vec<i16>), MediaError> {
+    let bytes = fs::read(path)?;
+    let invalid = || failed("the speech audio is not 16-bit mono WAV");
+    if bytes.get(..4) != Some(b"RIFF") || bytes.get(8..12) != Some(b"WAVE") {
+        return Err(invalid());
+    }
+    let (mut at, mut rate, mut data) = (12, None, None);
+    while let Some(header) = bytes.get(at..at + 8) {
+        let size = u32::from_le_bytes([header[4], header[5], header[6], header[7]]);
+        let size = usize::try_from(size).map_err(|_| invalid())?;
+        let body = bytes.get(at + 8..at + 8 + size).unwrap_or(&bytes[at + 8..]);
+        match &header[..4] {
+            b"fmt " => {
+                let field = |range: std::ops::Range<usize>| body.get(range).ok_or_else(invalid);
+                let format = field(0..2)?;
+                let channels = field(2..4)?;
+                let bits = field(14..16)?;
+                if format != [1, 0] || channels != [1, 0] || bits != [16, 0] {
+                    return Err(invalid());
+                }
+                let r = field(4..8)?;
+                rate = Some(u32::from_le_bytes([r[0], r[1], r[2], r[3]]));
+            }
+            b"data" => data = Some(body),
+            _ => {}
+        }
+        at += 8 + size + size % 2;
+    }
+    let (Some(rate), Some(data)) = (rate, data) else {
+        return Err(invalid());
+    };
+    let samples: Vec<i16> = data
+        .chunks_exact(2)
+        .map(|pair| i16::from_le_bytes([pair[0], pair[1]]))
+        .collect();
+    Ok((rate, samples))
+}
+
 impl SpeechActivity {
     /// Activity of mono 16-bit `samples` at `rate` Hz.
     #[must_use]
@@ -253,40 +297,7 @@ impl SpeechActivity {
     /// Returns [`MediaError::Transcription`] when the file is not 16-bit mono
     /// PCM WAV, and I/O errors.
     pub fn from_wav(path: &Path) -> Result<Self, MediaError> {
-        let bytes = fs::read(path)?;
-        let invalid = || failed("the speech audio is not 16-bit mono WAV");
-        if bytes.get(..4) != Some(b"RIFF") || bytes.get(8..12) != Some(b"WAVE") {
-            return Err(invalid());
-        }
-        let (mut at, mut rate, mut data) = (12, None, None);
-        while let Some(header) = bytes.get(at..at + 8) {
-            let size = u32::from_le_bytes([header[4], header[5], header[6], header[7]]);
-            let size = usize::try_from(size).map_err(|_| invalid())?;
-            let body = bytes.get(at + 8..at + 8 + size).unwrap_or(&bytes[at + 8..]);
-            match &header[..4] {
-                b"fmt " => {
-                    let field = |range: std::ops::Range<usize>| body.get(range).ok_or_else(invalid);
-                    let format = field(0..2)?;
-                    let channels = field(2..4)?;
-                    let bits = field(14..16)?;
-                    if format != [1, 0] || channels != [1, 0] || bits != [16, 0] {
-                        return Err(invalid());
-                    }
-                    let r = field(4..8)?;
-                    rate = Some(u32::from_le_bytes([r[0], r[1], r[2], r[3]]));
-                }
-                b"data" => data = Some(body),
-                _ => {}
-            }
-            at += 8 + size + size % 2;
-        }
-        let (Some(rate), Some(data)) = (rate, data) else {
-            return Err(invalid());
-        };
-        let samples: Vec<i16> = data
-            .chunks_exact(2)
-            .map(|pair| i16::from_le_bytes([pair[0], pair[1]]))
-            .collect();
+        let (rate, samples) = read_wav16(path)?;
         Ok(Self::from_samples(&samples, rate))
     }
 

@@ -79,6 +79,9 @@ pub(in crate::native_ui) struct LayoutProbe {
     pub(in crate::native_ui) show_matte: Option<Rect>,
     #[cfg(test)]
     pub(in crate::native_ui) title_roll: Option<Rect>,
+    /// Speaker names drawn in the Transcript view, with where.
+    #[cfg(test)]
+    pub(in crate::native_ui) speaker_labels: Vec<(String, Rect)>,
     /// The Text panel Source view's words, in order.
     #[cfg(test)]
     pub(in crate::native_ui) source_words: Vec<Rect>,

@@ -383,6 +383,7 @@ fn captions_round_trip_and_v18_projects_open_without_any() -> TestResult {
             text: "Hello\nthere".to_owned(),
             words: Vec::new(),
             style: None,
+            speaker: None,
         },
         prism_project::Caption {
             id: prism_core::CaptionId::new(),
@@ -402,6 +403,7 @@ fn captions_round_trip_and_v18_projects_open_without_any() -> TestResult {
                 },
             ],
             style: None,
+            speaker: None,
         },
     ];
     project.set_captions(sequence_id, captions.clone());

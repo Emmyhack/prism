@@ -65,9 +65,16 @@ impl Studio {
             .show(&mut child, |ui| {
                 ui.spacing_mut().item_spacing = vec2(0.0, 2.0);
                 let mut index = 0;
-                // One paragraph per caption.
+                let mut speaker = "";
+                // One paragraph per caption, named where a speaker's turn
+                // begins (#720).
                 while index < words.len() {
                     let caption = words[index].caption;
+                    let said_by = words[index].speaker.as_str();
+                    if !said_by.is_empty() && said_by != speaker {
+                        self.speaker_label(ui, said_by);
+                    }
+                    speaker = said_by;
                     let end = words[index..]
                         .iter()
                         .position(|word| word.caption != caption)
@@ -137,7 +144,9 @@ impl Studio {
         } else {
             "Click to select and move here; Shift+click to extend"
         });
-        if response.on_hover_text(hint).clicked() {
+        let response = response.on_hover_text(hint);
+        response.context_menu(|ui| self.word_speaker_menu(ui, index));
+        if response.clicked() {
             let from = self.ui.get_transcript_from();
             if ui.input(|input| input.modifiers.shift) && from >= 0 {
                 self.ui.set_transcript_to(index);
@@ -147,6 +156,71 @@ impl Studio {
                 self.ui.invoke_seek(word.ratio);
             }
         }
+    }
+
+    /// A speaker's name above their turn; right-click renames them
+    /// throughout.
+    fn speaker_label(&self, ui: &mut Ui, name: &str) {
+        let label = ui
+            .add(
+                egui::Label::new(
+                    egui::RichText::new(name)
+                        .font(theme::font(11.0))
+                        .color(theme::ACCENT_TEXT),
+                )
+                .sense(Sense::click()),
+            )
+            .on_hover_text(tr("Right-click to rename this speaker throughout"));
+        #[cfg(test)]
+        self.probe
+            .borrow_mut()
+            .speaker_labels
+            .push((name.to_owned(), label.rect));
+        label.context_menu(|ui| {
+            let id = ui.id().with(("rename-speaker", name));
+            let mut draft = ui.data_mut(|data| {
+                data.get_temp_mut_or_insert_with(id, || name.to_owned())
+                    .clone()
+            });
+            ui.label(tr("Rename speaker"));
+            let field = ui.text_edit_singleline(&mut draft);
+            ui.data_mut(|data| data.insert_temp(id, draft.clone()));
+            let enter = field.lost_focus() && ui.input(|input| input.key_pressed(egui::Key::Enter));
+            if ui.button(tr("Rename")).clicked() || enter {
+                if let Err(message) = self.runtime.rename_speaker(&self.ui, name, &draft) {
+                    self.ui.set_feedback(message.into());
+                }
+                ui.data_mut(|data| data.remove::<String>(id));
+                ui.close();
+            }
+        });
+    }
+
+    /// The menu on a word: give its caption (or every selected word's
+    /// caption, when it is selected) a speaker.
+    fn word_speaker_menu(&self, ui: &mut Ui, index: i32) {
+        let (from, to) = (self.ui.get_transcript_from(), self.ui.get_transcript_to());
+        let in_selection = from >= 0 && (from.min(to)..=from.max(to)).contains(&index);
+        ui.menu_button(tr("Speaker"), |ui| {
+            let names = self.runtime.caption_speakers();
+            let fresh = crate::native_ui::caption_speakers::new_speaker_name(&names);
+            for (name, label) in names
+                .iter()
+                .map(|name| (name.clone(), name.clone()))
+                .chain([(fresh.clone(), tr_with("New Speaker ({})", &fresh))])
+            {
+                if ui.button(label).clicked() {
+                    if !in_selection {
+                        self.ui.set_transcript_from(index);
+                        self.ui.set_transcript_to(index);
+                    }
+                    if let Err(message) = self.runtime.set_selection_speaker(&self.ui, &name) {
+                        self.ui.set_feedback(message.into());
+                    }
+                    ui.close();
+                }
+            }
+        });
     }
 
     fn transcript_footer(&self, ui: &mut Ui, footer: Rect, words: &[TranscriptWordItem]) {

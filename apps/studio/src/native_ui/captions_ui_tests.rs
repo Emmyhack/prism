@@ -115,7 +115,9 @@ pub(super) fn exercise(
     assert_eq!(ui.get_selected_text(), -1);
     assert!(ui.get_text_edit().is_empty());
     assert_eq!(runtime.undo.borrow().len(), before + 1);
-    assert_eq!(captions(runtime)[0].2, "Ada: Transcript\nSecond line");
+    // The voice tag becomes the caption's speaker (#720).
+    assert_eq!(captions(runtime)[0].2, "Transcript\nSecond line");
+    assert_eq!(runtime.caption_speakers(), ["Ada"]);
     runtime.apply_history(ui, false)?;
     assert_eq!(captions(runtime)[0].2, "Hello there\nSecond line");
 

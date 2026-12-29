@@ -40,9 +40,18 @@ pub(super) fn transcript_items(
             0.0
         }
     };
+    let captions = project
+        .active_sequence()
+        .map(|sequence| project.captions(sequence.id))
+        .unwrap_or_default();
     words(project)
         .into_iter()
         .map(|word| TranscriptWordItem {
+            speaker: captions
+                .get(word.caption)
+                .and_then(|caption| caption.speaker.as_deref())
+                .unwrap_or_default()
+                .into(),
             filler: prism_project::is_filler(&word.text),
             text: word.text.into(),
             ratio: ratio(word.start),

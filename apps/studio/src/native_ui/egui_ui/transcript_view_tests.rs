@@ -26,6 +26,7 @@ fn transcript_words_select_and_cut() -> TestResult {
         filler: text == "um",
         estimated: false,
         caption,
+        speaker: "".into(),
     };
     studio.ui.set_transcript_words(toolkit::list(vec![
         word("So", 0.0, 0),

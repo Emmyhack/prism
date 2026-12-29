@@ -305,6 +305,7 @@ mod tests {
                 text: "In chapter one we cook".to_owned(),
                 words: Vec::new(),
                 style: None,
+                speaker: None,
             }],
         );
         Ok(project)

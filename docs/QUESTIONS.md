@@ -7015,3 +7015,50 @@ The recommended design, chosen 2026-12-29.
   silence and errors are reported. In a real window, a click and a
   Shift+click mark 2.5 s to 3.9 s, and Insert puts exactly that at the
   playhead.
+
+## Speaker identification (#720)
+
+The recommended design, chosen 2026-12-29.
+
+- **Identify Speakers** is in the Transcribe button's right-click menu,
+  on by default and remembered with the language.
+- **With it on, transcription tells voices apart on this computer.**
+  Each caption's speech is summarised by the average and spread of its
+  mel-frequency cepstrum over its voiced 25 ms frames, scaled by how
+  much each coefficient varies across the whole recording. Captions that
+  sound alike are grouped by average-linkage clustering.
+  - No model is used and nothing is sent anywhere.
+  - On synthesised speech, one voice's sentences sit 0.1 to 0.25 apart
+    and two voices' 0.5 or more; the cut is at 0.38.
+  - A caption too short to judge takes the voice it is closest to, or
+    the one before it.
+  - With two or more voices, captions are labelled "Speaker 1",
+    "Speaker 2" and so on, in order of first appearance. One voice
+    leaves them unlabelled.
+  - It is approximate, so speakers can be renamed and corrected by hand.
+- **Captions keep an optional speaker** (1 to 64 characters, one line):
+  - Stored in `caption_speaker` (schema v76), for sequence captions and
+    source transcripts alike. v75 files open with none.
+  - WebVTT writes it as a `<v Name>` voice tag and reads the first voice
+    tag back as the speaker; it is no longer added to the text as
+    "Name: ". SRT has no voices.
+  - Scripts see it as `speaker`.
+- **The Transcript view names the speaker where each turn begins.**
+  - Right-click the name to rename that speaker in every caption.
+  - Right-click a word for **Speaker ›**, which gives the selected words'
+    captions (or that word's caption) an existing speaker or a new
+    "Speaker N".
+  - Each change is one undoable step.
+- **Tests:**
+  - `speakers` (prism-media): an FFT finds a tone; two synthetic voices
+    alternate and one stays one.
+  - `tests/speakers.rs`: two real `say` voices taking turns are told
+    apart, one voice stays one. Two male voices also separated in
+    trials.
+  - `tests/transcription.rs`: through whisper, the host and guest get
+    different speakers and the host's return the same.
+  - Persistence: round trip, and migration from v75.
+  - The WebVTT voice round trip.
+  - `caption_speakers_tests`: turns are labelled in a real window, and a
+    rename and a reassignment are each one step, saved and undone. The
+    setting is remembered.

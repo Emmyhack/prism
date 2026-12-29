@@ -346,6 +346,7 @@ mod tests {
             text: "Styled".to_owned(),
             words: Vec::new(),
             style,
+            speaker: None,
         };
         let mut project = Project::new("Styled captions");
         let sequence_id = prism_core::SequenceId::new();
@@ -422,6 +423,7 @@ mod tests {
                 text: "Own".to_owned(),
                 words: Vec::new(),
                 style: Some(in_font(FontFamily::JetBrainsMono)),
+                speaker: None,
             }],
         );
         project.add_caption_track(sequence_id, "Second")?;

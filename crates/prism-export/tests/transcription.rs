@@ -213,3 +213,89 @@ fn a_media_file_transcribes_in_its_own_time() -> TestResult {
     std::fs::remove_dir_all(folder)?;
     Ok(())
 }
+
+/// Two voices taking turns are labelled as two speakers (#720).
+#[test]
+#[ignore = "requires PRISM_FFMPEG, PRISM_FFPROBE, PRISM_WHISPER, PRISM_WHISPER_MODEL and say"]
+fn turns_between_two_voices_are_two_speakers() -> TestResult {
+    let ffmpeg = variable("PRISM_FFMPEG").ok_or("PRISM_FFMPEG is not set")?;
+    let ffprobe = variable("PRISM_FFPROBE").ok_or("PRISM_FFPROBE is not set")?;
+    let (Some(whisper), Some(model)) = (variable("PRISM_WHISPER"), variable("PRISM_WHISPER_MODEL"))
+    else {
+        eprintln!("skipped: PRISM_WHISPER and PRISM_WHISPER_MODEL are not set");
+        return Ok(());
+    };
+    let folder = std::env::temp_dir().join(format!("prism-speaker-turns-{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&folder);
+    let work = folder.join("work");
+    std::fs::create_dir_all(&work)?;
+    let lines = [
+        (
+            "Daniel",
+            "Good morning and welcome to the programme about rivers.",
+        ),
+        (
+            "Samantha",
+            "Thanks for having me, I have been looking forward to this.",
+        ),
+        (
+            "Daniel",
+            "Tell us how the flooding changed the valley last spring.",
+        ),
+    ];
+    let mut command = Command::new(&ffmpeg);
+    command.args(["-v", "error", "-y"]);
+    for (index, (voice, line)) in lines.iter().enumerate() {
+        let part = folder.join(format!("part{index}.aiff"));
+        let said = Command::new("say")
+            .args(["-v", voice, "-o"])
+            .arg(&part)
+            .arg(line)
+            .status();
+        if !said.is_ok_and(|status| status.success()) {
+            eprintln!("skipped: the say command or the {voice} voice is unavailable");
+            return Ok(());
+        }
+        command.arg("-i").arg(&part);
+    }
+    let media = folder.join("conversation.wav");
+    let status = command
+        .arg("-filter_complex")
+        .arg(
+            "[0:a]apad=pad_dur=1[a];[1:a]apad=pad_dur=1[b];[2:a]apad=pad_dur=1[c];\
+             [a][b][c]concat=n=3:v=0:a=1[out]",
+        )
+        .args(["-map", "[out]", "-ac", "1", "-ar", "48000"])
+        .arg(&media)
+        .status()?;
+    assert!(status.success(), "could not prepare the conversation");
+    let transcriber =
+        SequenceTranscriber::new(&ffmpeg, &ffprobe, WhisperTranscriber::new(&whisper, &model))
+            .identifying_speakers(true);
+    let captions = transcriber.transcribe_media(
+        &media,
+        RationalTime::from_integer(30),
+        "auto",
+        &work,
+        &ExportCancellation::new(),
+    )?;
+    let said: Vec<(String, Option<String>)> = captions
+        .iter()
+        .map(|caption| (caption.text.to_lowercase(), caption.speaker.clone()))
+        .collect();
+    let speaker_of = |word: &str| {
+        said.iter()
+            .find(|(text, _)| text.contains(word))
+            .and_then(|(_, speaker)| speaker.clone())
+    };
+    let (host, guest, again) = (
+        speaker_of("rivers"),
+        speaker_of("forward"),
+        speaker_of("valley"),
+    );
+    assert!(host.is_some(), "{said:?}");
+    assert_ne!(host, guest, "{said:?}");
+    assert_eq!(host, again, "{said:?}");
+    std::fs::remove_dir_all(folder)?;
+    Ok(())
+}

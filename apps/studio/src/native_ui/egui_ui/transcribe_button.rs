@@ -59,6 +59,18 @@ impl Studio {
                     .invoke_command_invoked("caption.translate_english".into());
                 ui.close();
             }
+            let mut speakers = self.runtime.speech_speakers.get();
+            if ui
+                .checkbox(&mut speakers, tr("Identify Speakers"))
+                .on_hover_text(tr(
+                    "Tell voices apart on this computer and label each caption with its speaker",
+                ))
+                .clicked()
+            {
+                self.ui
+                    .invoke_command_invoked("caption.identify_speakers".into());
+                ui.close();
+            }
             ui.menu_button(tr("Language"), |ui| {
                 for (code, name) in crate::native_ui::transcription_ui::LANGUAGES {
                     if ui.radio(language == code, name).clicked() {

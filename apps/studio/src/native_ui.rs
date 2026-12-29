@@ -1313,6 +1313,7 @@ mod transcript_edit;
 // Kept one item per line; `rustfmt` would triple its length.
 #[rustfmt::skip]
 mod egui_state;
+pub(crate) mod caption_speakers;
 mod loudness_ui;
 mod source_transcripts;
 mod toolkit_plain;
@@ -1403,6 +1404,8 @@ pub use project_edit::launch;
 mod blend_ui_tests;
 #[cfg(test)]
 mod caption_lane_tests;
+#[cfg(test)]
+mod caption_speakers_tests;
 #[cfg(test)]
 mod caption_style_tests;
 #[cfg(test)]

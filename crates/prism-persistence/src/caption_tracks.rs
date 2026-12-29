@@ -239,6 +239,7 @@ mod tests {
             text: text.to_owned(),
             words: Vec::new(),
             style: None,
+            speaker: None,
         }
     }
 

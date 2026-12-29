@@ -166,6 +166,8 @@ pub(super) struct NativeExportRuntime {
     pub(super) speech_language_store: RefCell<Option<PathBuf>>,
     /// Whether Transcribe translates the speech into English.
     pub(super) speech_translate: Cell<bool>,
+    /// Whether transcription labels who speaks (#720).
+    pub(super) speech_speakers: Cell<bool>,
 }
 
 impl Drop for NativeExportRuntime {
@@ -197,6 +199,14 @@ fn remembered_language() -> String {
 }
 
 /// Whether Translate to English was on in an earlier session.
+/// Whether Identify Speakers was left on (the default) in an earlier
+/// session.
+fn remembered_speakers() -> bool {
+    super::transcription_ui::saved_speakers(
+        super::transcription_ui::default_language_store().as_deref(),
+    )
+}
+
 fn remembered_translation() -> bool {
     super::transcription_ui::saved_translation(
         super::transcription_ui::default_language_store().as_deref(),
@@ -329,6 +339,7 @@ impl NativeExportRuntime {
                 super::transcription_ui::default_language_store()
             })),
             speech_translate: Cell::new(outside_tests(false, remembered_translation)),
+            speech_speakers: Cell::new(outside_tests(true, remembered_speakers)),
         }
     }
 
@@ -778,6 +789,7 @@ impl NativeExportRuntime {
             "caption.transcribe"
             | "caption.speech_model"
             | "caption.translate_english"
+            | "caption.identify_speakers"
             | "media.transcribe" => self.transcription_command(command, ui),
             language if language.starts_with("caption.language.") => {
                 self.transcription_command(command, ui)

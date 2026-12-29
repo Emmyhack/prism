@@ -339,6 +339,7 @@ mod tests {
                 text: "one two".into(),
                 words: vec![word(0, "one"), word(3, "two")],
                 style: None,
+                speaker: None,
             }],
         );
         project.validate()?;

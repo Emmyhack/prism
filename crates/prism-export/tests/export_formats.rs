@@ -100,6 +100,7 @@ fn project(fixture: &Path) -> TestResult<(Project, SequenceId)> {
             text: "Hello".to_owned(),
             words: Vec::new(),
             style: None,
+            speaker: None,
         }],
     );
     Ok((project, sequence_id))
