@@ -2038,6 +2038,7 @@
     "Clear Keyframes": "Effacer les images clés",
     "Key": "Clé",
     "Keyframes count from the title's start and add to its moves in and out. Apply Title saves them.": "Les images clés comptent depuis le début du titre et s'ajoutent à ses entrées et sorties. Appliquer le titre les enregistre.",
-    "Move the playhead into the title to key its position, scale and opacity.": "Placez la tête de lecture dans le titre pour animer sa position, son échelle et son opacité."
+    "Move the playhead into the title to key its position, scale and opacity.": "Placez la tête de lecture dans le titre pour animer sa position, son échelle et son opacité.",
+    "Show Keyframes": "Afficher les images clés"
   }
 }

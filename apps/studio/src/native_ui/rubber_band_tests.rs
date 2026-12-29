@@ -6,7 +6,7 @@
 use crate::native_ui::active_sequence::{ActiveSequence as _, set_active};
 use crate::native_ui::egui_ui::test_window::TestWindow;
 use crate::native_ui::project_edit::insert_media_into_project;
-use crate::native_ui::rubber_band::{BandKey, BandTarget, height, value_at};
+use crate::native_ui::rubber_band::{BandKey, BandScale, BandTarget};
 use crate::native_ui::{
     NativeExportRuntime, PrismStudio, apply_project_summary, bind_editor_callbacks,
 };
@@ -239,7 +239,7 @@ fn the_line_drags_and_ctrl_clicks_in_a_window() -> TestResult {
     )?;
     let level = opacity(&runtime)?;
     assert!(
-        close(level, value_at(AnimatedProperty::Opacity, 0.5)),
+        close(level, BandScale::opacity().value_at(0.5)),
         "{level} · {}",
         ui.get_feedback()
     );
@@ -247,7 +247,7 @@ fn the_line_drags_and_ctrl_clicks_in_a_window() -> TestResult {
 
     // Ctrl/⌘-click on the line adds a keyframe at that level.
     window.draw("RUBBER_BAND_HALF")?;
-    let y = area.bottom() - height(AnimatedProperty::Opacity, level) * area.height();
+    let y = area.bottom() - BandScale::opacity().height(level) * area.height();
     window.click_with(
         egui::pos2(clip.left() + clip.width() * 0.6, y),
         egui::PointerButton::Primary,
@@ -297,14 +297,98 @@ fn the_track_volume_lane_drags_in_a_window() -> TestResult {
         egui::pos2(sound.right(), sound.bottom() - 3.0),
     );
     let gain = AnimatedProperty::AudioGain;
-    let y = |value: f32| area.bottom() - height(gain, value) * area.height();
+    let y = |value: f32| area.bottom() - BandScale::volume().height(value) * area.height();
     let x = sound.left() + sound.width() * 0.3;
     // 0 dB down to the band's middle.
     let target = area.height().mul_add(-0.5, area.bottom());
     window.drag(egui::pos2(x, y(1.0)), egui::pos2(x, target))?;
     let band = runtime.band(A1, gain, (0.0, 1.0), 2).ok_or("band")?;
     assert_eq!(band.keys.len(), 1, "{}", ui.get_feedback());
-    assert!(close(band.keys[0].value, value_at(gain, 0.5)), "{band:?}");
+    assert!(
+        close(band.keys[0].value, BandScale::volume().value_at(0.5)),
+        "{band:?}"
+    );
     assert_eq!(ui.get_selected_clip_index(), -1, "no clip was picked");
+    Ok(())
+}
+
+#[test]
+fn any_property_is_a_band_chosen_from_show_keyframes() -> TestResult {
+    let (ui, runtime) = fixture("any")?;
+    let window = TestWindow::new(&ui, &runtime)?;
+    window.set_size(1440, 900);
+    ui.set_active_workspace("EDIT".into());
+    ui.set_snap_enabled(false);
+
+    // Show Keyframes lists the picture's transform, and the sound's volume.
+    let names = |index| -> Vec<String> {
+        runtime
+            .band_choices(index)
+            .into_iter()
+            .map(|(_, name)| name)
+            .collect()
+    };
+    assert_eq!(
+        names(0),
+        [
+            "Opacity",
+            "Position X",
+            "Position Y",
+            "Scale X",
+            "Scale Y",
+            "Rotation"
+        ]
+    );
+    assert_eq!(names(1), ["Volume"]);
+
+    // Rotation as the band: -360° at the bottom to 360° at the top, so a
+    // drag from the middle a quarter of the way up turns the clip 180°.
+    window.draw("RUBBER_BAND_ANY")?;
+    let clip = window
+        .probe()
+        .clips
+        .first()
+        .copied()
+        .flatten()
+        .ok_or("clip")?;
+    window.click(clip.center())?;
+    ui.set_keyframe_property("rotation".into());
+    window.draw("RUBBER_BAND_ROTATION")?;
+    let area = clip.shrink2(egui::vec2(0.0, 4.0));
+    let (x, middle) = (clip.left() + clip.width() * 0.3, area.center().y);
+    window.drag(
+        egui::pos2(x, middle),
+        egui::pos2(x, middle - area.height() * 0.25),
+    )?;
+    let rotation = {
+        let project = runtime.project.borrow();
+        let sequence = project
+            .as_ref()
+            .and_then(|project| project.active_sequence())
+            .ok_or("sequence")?;
+        sequence.tracks[0].clips[0].transform.rotation_degrees
+    };
+    assert!(
+        (rotation - 180.0).abs() < 2.0,
+        "{rotation} · {}",
+        ui.get_feedback()
+    );
+    assert!(
+        ui.get_feedback().starts_with("Rotation"),
+        "{}",
+        ui.get_feedback()
+    );
+
+    // Ctrl/⌘-click keys it; the keyframe is a rotation keyframe.
+    window.draw("RUBBER_BAND_ROTATED")?;
+    let y = area.bottom() - (rotation + 360.0) / 720.0 * area.height();
+    window.click_with(
+        egui::pos2(clip.left() + clip.width() * 0.6, y),
+        egui::PointerButton::Primary,
+        egui::Modifiers::COMMAND,
+    )?;
+    let added = keys(&runtime, BandTarget::Clip(0), AnimatedProperty::Rotation);
+    assert_eq!(added.len(), 1, "{}", ui.get_feedback());
+    assert!((added[0].value - rotation).abs() < 0.5);
     Ok(())
 }

@@ -776,10 +776,10 @@ impl Studio {
         clip: &TimelineClipItem,
     ) {
         let property = self.ui.get_keyframe_property();
-        // Opacity and Volume are a rubber band (#698); Volume steps aside
-        // while track volume lanes are shown (#700).
+        // The property chosen in Effect Controls or Show Keyframes is a
+        // rubber band (#698, #716); Volume steps aside while track volume
+        // lanes are shown (#700).
         if let Some(band) = crate::native_ui::timeline_keyframes::parse_property_id(&property)
-            .filter(|property| crate::native_ui::rubber_band::is_band(*property))
             .filter(|property| {
                 *property != prism_project::AnimatedProperty::AudioGain
                     || !self.runtime.show_track_volume.get()
@@ -1032,6 +1032,7 @@ impl Studio {
             }
         }
         ui.separator();
+        self.show_keyframes_menu(ui, index, clip);
         if ui.button(tr("Effect Controls")).clicked() {
             self.clip_command(index, clip.selected, "");
             self.ui.set_active_workspace("EDIT".into());
@@ -1040,6 +1041,26 @@ impl Studio {
             self.ui.set_inspector_section("Clip".into());
             ui.close();
         }
+    }
+
+    /// Show Keyframes (#716): which property the clip's rubber band
+    /// shows, ticked as Effect Controls has it.
+    fn show_keyframes_menu(&self, ui: &mut Ui, index: i32, clip: &TimelineClipItem) {
+        let choices = self.runtime.band_choices(index);
+        if choices.is_empty() {
+            return;
+        }
+        ui.menu_button(tr("Show Keyframes"), |ui| {
+            let current = self.ui.get_keyframe_property();
+            for (id, name) in &choices {
+                let tick = if current.as_str() == id { "✓" } else { "   " };
+                if ui.button(format!("{tick} {}", tr(name))).clicked() {
+                    self.clip_command(index, clip.selected, "");
+                    self.ui.set_keyframe_property(id.as_str().into());
+                    ui.close();
+                }
+            }
+        });
     }
 
     /// While media is dragged from the Project panel: highlight the track

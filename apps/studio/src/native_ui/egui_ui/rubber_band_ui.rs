@@ -6,7 +6,7 @@
 
 use super::timeline_lanes::drag_delta;
 use super::{Studio, theme};
-use crate::native_ui::rubber_band::{Band, BandKey, BandTarget, height, label, value_at};
+use crate::native_ui::rubber_band::{Band, BandKey, BandScale, BandTarget};
 use egui::{Color32, Rect, Sense, Stroke, Ui, pos2, vec2};
 use prism_project::AnimatedProperty;
 
@@ -64,8 +64,8 @@ impl BandPlace {
         }
     }
 
-    fn y(&self, property: AnimatedProperty, value: f32) -> f32 {
-        self.area.bottom() - height(property, value) * self.area.height()
+    fn y(&self, scale: &BandScale, value: f32) -> f32 {
+        self.area.bottom() - scale.height(value) * self.area.height()
     }
 }
 
@@ -77,8 +77,8 @@ fn height_at(band: &Band, place: &BandPlace, x: f32) -> f32 {
         return band
             .samples
             .first()
-            .map_or(height(band.property, band.level), |value| {
-                height(band.property, *value)
+            .map_or(band.scale.height(band.level), |value| {
+                band.scale.height(*value)
             });
     }
     #[allow(clippy::cast_precision_loss)]
@@ -88,7 +88,7 @@ fn height_at(band: &Band, place: &BandPlace, x: f32) -> f32 {
     let after = (before + 1).min(last);
     #[allow(clippy::cast_precision_loss)]
     let blend = at - before as f32;
-    let value = |index: usize| height(band.property, band.samples[index]);
+    let value = |index: usize| band.scale.height(band.samples[index]);
     value(before) + (value(after) - value(before)) * blend
 }
 
@@ -257,10 +257,10 @@ impl Studio {
                 .interact_pointer_pos()
                 .or(hover)
                 .map_or(area.center().x, |pos| pos.x);
-            let shown = value_at(band.property, shown_height(x));
+            let shown = band.scale.value_at(shown_height(x));
             let response = response.clone().on_hover_text(format!(
                 "{}\n{}",
-                label(band.property, shown),
+                band.scale.label(shown),
                 crate::i18n::tr("Drag to change · Ctrl/⌘-click to add a keyframe")
             ));
             self.band_line_input(ui, &response, target, &band, &moved, lift, place.ratio(x));
@@ -287,15 +287,15 @@ impl Studio {
             self.runtime.add_band_key(&self.ui, target, property, ratio)
         } else if response.drag_stopped() && lift != 0.0 {
             if band.keys.is_empty() {
-                let level = (height(property, band.level) + lift).clamp(0.0, 1.0);
+                let level = (band.scale.height(band.level) + lift).clamp(0.0, 1.0);
                 self.runtime
-                    .set_band_level(&self.ui, target, property, value_at(property, level))
+                    .set_band_level(&self.ui, target, property, band.scale.value_at(level))
             } else {
                 let changes: Vec<_> = moved
                     .iter()
                     .map(|key| {
-                        let level = (height(property, key.value) + lift).clamp(0.0, 1.0);
-                        (key.time, value_at(property, level))
+                        let level = (band.scale.height(key.value) + lift).clamp(0.0, 1.0);
+                        (key.time, band.scale.value_at(level))
                     })
                     .collect();
                 self.runtime
@@ -324,7 +324,7 @@ impl Studio {
             .painter()
             .with_clip_rect(lanes.intersect(area.expand(4.0)));
         for key in &band.keys {
-            let centre = pos2(place.x(key.ratio), place.y(band.property, key.value));
+            let centre = pos2(place.x(key.ratio), place.y(&band.scale, key.value));
             let hit = Rect::from_center_size(centre, vec2(12.0, 12.0)).intersect(lanes);
             if !hit.is_positive() || !area.expand(6.0).contains(centre) {
                 continue;
@@ -338,10 +338,10 @@ impl Studio {
             let delta = drag_delta(ui, &response).unwrap_or_default();
             let x = (centre.x + delta.x).clamp(area.left(), area.right());
             let y = (centre.y + delta.y).clamp(area.top(), area.bottom());
-            let value = value_at(band.property, (area.bottom() - y) / area.height());
+            let value = band.scale.value_at((area.bottom() - y) / area.height());
             let response = response.on_hover_text(format!(
                 "{}\n{}",
-                label(band.property, value),
+                band.scale.label(value),
                 crate::i18n::tr("Drag to move in time and value · Alt/Option-click to delete")
             ));
             let radius = 4.0;
