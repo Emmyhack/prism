@@ -29,7 +29,7 @@ mod true_peak_limiter;
 pub use audio_kind::{
     AudioKind, AudioKindDetector, AudioTraits, MAX_SECONDS as AUDIO_KIND_SECONDS,
 };
-pub use clip_effects::{ClipEffect, EffectAutomation, PREROLL_FRAMES, SEGMENT_FRAMES};
+pub use clip_effects::{ChannelMap, ClipEffect, EffectAutomation, PREROLL_FRAMES, SEGMENT_FRAMES};
 pub use ducking::MixDucking;
 pub use hum::{Hum, HumDetector, MAX_SECONDS as HUM_SECONDS};
 pub use live_loudness::{LiveLoudness, LoudnessLevels};

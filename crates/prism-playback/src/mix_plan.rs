@@ -9,8 +9,8 @@ use super::audio_buffers::{
     AudioChunkCache, AudioChunkKey, AudioSource, AudioSourceKey, CHUNK_FRAMES,
 };
 use prism_audio::{
-    ClipEffect, Crossfade, CrossfadeCurve, EffectAutomation, GainPoint, GainShape, MIX_SAMPLE_RATE,
-    MixClip, MixDucking, MixPlan, MixSource, MixTrack, PluginEffect,
+    ChannelMap, ClipEffect, Crossfade, CrossfadeCurve, EffectAutomation, GainPoint, GainShape,
+    MIX_SAMPLE_RATE, MixClip, MixDucking, MixPlan, MixSource, MixTrack, PluginEffect,
 };
 use prism_core::{MediaAssetId, SequenceId};
 use prism_project::{
@@ -453,6 +453,9 @@ fn mix_effect(project: &Project, kind: AudioEffectKind) -> Option<ClipEffect> {
         },
         AudioEffectKind::Reverb { size, damping, mix } => ClipEffect::Reverb { size, damping, mix },
         AudioEffectKind::EnhanceSpeech { amount } => ClipEffect::EnhanceSpeech { amount },
+        AudioEffectKind::FillLeft => ClipEffect::Channels(ChannelMap::FillLeft),
+        AudioEffectKind::FillRight => ClipEffect::Channels(ChannelMap::FillRight),
+        AudioEffectKind::SwapChannels => ClipEffect::Channels(ChannelMap::Swap),
         AudioEffectKind::Plugin { plugin } => {
             let plugin = project.audio_plugin(plugin)?;
             ClipEffect::Plugin(PluginEffect {

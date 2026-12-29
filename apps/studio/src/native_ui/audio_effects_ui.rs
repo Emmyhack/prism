@@ -35,6 +35,9 @@ pub(super) fn detail(kind: &AudioEffectKind) -> &'static str {
         AudioEffectKind::EnhanceSpeech { .. } => {
             "Audio · less noise, room and rumble on a voice, and a clearer speech tone"
         }
+        AudioEffectKind::FillLeft => "Audio · the right channel on both sides",
+        AudioEffectKind::FillRight => "Audio · the left channel on both sides",
+        AudioEffectKind::SwapChannels => "Audio · left and right trade places",
         AudioEffectKind::Plugin { .. } => "Audio · a CLAP plugin",
     }
 }
@@ -354,7 +357,18 @@ mod tests {
                 "Hum Removal",
                 "De-esser",
                 "Reverb",
-                "Enhance Speech"
+                "Enhance Speech",
+                "Fill Left with Right",
+                "Fill Right with Left",
+                "Swap Channels"
+            ]
+        );
+        assert_eq!(
+            names("channel"),
+            [
+                "Fill Left with Right",
+                "Fill Right with Left",
+                "Swap Channels"
             ]
         );
         assert_eq!(

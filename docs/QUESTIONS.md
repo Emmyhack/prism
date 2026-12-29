@@ -6816,3 +6816,32 @@ several tracks?
   V1 and A1's out points together (A2's later clip moves once, its
   straddling clip stays), rolls both with Extend Edit, frame-steps both
   in one step, and leaves untargeted tracks alone.
+
+## Channel effects (#706)
+
+**Question.** Stereo clips often hold two different microphones (a lav on
+the left, a boom on the right) or one dead channel. Prism could narrow or
+widen a track's stereo, but couldn't play one side of a clip on both, or
+swap sides. Premiere does this with the Fill Left with Right, Fill Right
+with Left and Swap Channels effects. How should Prism?
+
+**Answer (the recommended design, chosen 2026-12-29).**
+- **Three audio effects with no settings**, in the Effects browser beside
+  the others (searching "channel" finds them), on clips and as track
+  inserts:
+  - **Fill Left with Right:** the right channel plays on both sides.
+  - **Fill Right with Left:** the left channel plays on both sides.
+  - **Swap Channels:** left and right trade places.
+- They run in stack order with the other effects, so before clip gain,
+  fades and the track's pan and width. They can be bypassed, reordered,
+  copied and pasted like any effect, and play and export through the
+  shared mix.
+- They're saved by kind name in the existing effect tables (no schema
+  change), and scripts name them `fillLeft`, `fillRight` and
+  `swapChannels`.
+- The per-clip Audio Channels dialog (mapping source channels of
+  multichannel media to clip channels) and surround layouts stay open.
+- **Tests.** `clip_effects_tests.rs` renders a source with different
+  levels on each side through the mix: each effect routes them as named,
+  and two swaps cancel out. The persistence round trip keeps them on
+  clips and as track inserts. The Effects browser lists and finds them.

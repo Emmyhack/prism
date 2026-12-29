@@ -96,6 +96,12 @@ pub enum AudioEffectKindDto {
         #[serde(default = "default_enhance_amount")]
         amount: f32,
     },
+    /// The right channel on both sides.
+    FillLeft,
+    /// The left channel on both sides.
+    FillRight,
+    /// Left and right trade places.
+    SwapChannels,
     /// A CLAP plugin: names the project's entry for its plugin and settings,
     /// which the effect added with it (Studio's Effects browser does both).
     Plugin {
@@ -217,6 +223,9 @@ impl From<AudioEffectDto> for AudioEffect {
             AudioEffectKindDto::EnhanceSpeech { amount } => {
                 AudioEffectKind::EnhanceSpeech { amount }
             }
+            AudioEffectKindDto::FillLeft => AudioEffectKind::FillLeft,
+            AudioEffectKindDto::FillRight => AudioEffectKind::FillRight,
+            AudioEffectKindDto::SwapChannels => AudioEffectKind::SwapChannels,
             AudioEffectKindDto::Plugin { plugin } => AudioEffectKind::Plugin {
                 plugin: prism_core::AudioPluginId::from_uuid(plugin),
             },
@@ -281,6 +290,9 @@ impl From<AudioEffect> for AudioEffectDto {
             AudioEffectKind::EnhanceSpeech { amount } => {
                 AudioEffectKindDto::EnhanceSpeech { amount }
             }
+            AudioEffectKind::FillLeft => AudioEffectKindDto::FillLeft,
+            AudioEffectKind::FillRight => AudioEffectKindDto::FillRight,
+            AudioEffectKind::SwapChannels => AudioEffectKindDto::SwapChannels,
             AudioEffectKind::Plugin { plugin } => AudioEffectKindDto::Plugin {
                 plugin: plugin.as_uuid(),
             },

@@ -108,8 +108,36 @@ pub enum ClipEffect {
         /// How much is done, 0 to 100 %.
         amount: f32,
     },
+    /// Which channel plays where (`docs/QUESTIONS.md`, "Channel effects
+    /// (#706)").
+    Channels(ChannelMap),
     /// A CLAP plugin, run in its own process (see [`super::plugin_stage`]).
     Plugin(PluginEffect),
+}
+
+/// A remapping of a stereo frame's two channels.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum ChannelMap {
+    /// The right channel on both sides.
+    FillLeft,
+    /// The left channel on both sides.
+    FillRight,
+    /// Left and right trade places.
+    Swap,
+}
+
+impl ChannelMap {
+    /// Remaps one interleaved stereo `frame` in place.
+    pub fn apply(self, frame: &mut [f32]) {
+        let [left, right] = frame else {
+            return;
+        };
+        match self {
+            Self::FillLeft => *left = *right,
+            Self::FillRight => *right = *left,
+            Self::Swap => std::mem::swap(left, right),
+        }
+    }
 }
 
 /// Most hum notches; `ranges` in the project caps Harmonics at the same.
@@ -165,7 +193,7 @@ impl ClipEffect {
             } => [frequency_hz, threshold_db, reduction_db],
             Self::Reverb { size, damping, mix } => [size, damping, mix],
             Self::EnhanceSpeech { amount } => [amount, 0.0, 0.0],
-            Self::Plugin(_) => [0.0; 3],
+            Self::Channels(_) | Self::Plugin(_) => [0.0; 3],
         }
     }
 }
@@ -294,6 +322,7 @@ enum Stage {
     DeEsser(DeEsser),
     Reverb(Box<Reverb>),
     Enhance(Box<Enhancer>),
+    Channels(ChannelMap),
     Plugin(Box<PluginStage>),
 }
 
@@ -422,6 +451,7 @@ impl Stage {
             ClipEffect::DeEsser { .. } => Self::DeEsser(DeEsser::new(effect.values())),
             ClipEffect::Reverb { .. } => Self::Reverb(Box::new(Reverb::new(effect.values()))),
             ClipEffect::EnhanceSpeech { amount } => Self::Enhance(Box::new(Enhancer::new(amount))),
+            ClipEffect::Channels(map) => Self::Channels(map),
             ClipEffect::Plugin(plugin) => Self::Plugin(Box::new(PluginStage::new(&plugin))),
         }
     }
@@ -502,6 +532,7 @@ impl Stage {
             Self::DeEsser(de_esser) => de_esser.process(frame),
             Self::Reverb(reverb) => reverb.process(frame),
             Self::Enhance(enhancer) => enhancer.process(frame),
+            Self::Channels(map) => map.apply(frame),
             // Plugins take whole blocks, in `process_block`.
             Self::Plugin(_) => {}
         }

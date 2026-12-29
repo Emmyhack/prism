@@ -83,6 +83,13 @@ pub enum AudioEffectKind {
         /// How much is done, 0 to 100 %.
         amount: f32,
     },
+    /// The right channel on both sides (`docs/QUESTIONS.md`, "Channel
+    /// effects (#706)"), as for a microphone recorded on the right only.
+    FillLeft,
+    /// The left channel on both sides.
+    FillRight,
+    /// Left and right trade places.
+    SwapChannels,
     /// A CLAP plugin (`docs/QUESTIONS.md`, "CLAP audio plugins"): which
     /// plugin and its settings are the project's entry `plugin`
     /// (`Project::audio_plugin`), one entry per effect. Its parameters are
@@ -94,7 +101,7 @@ pub enum AudioEffectKind {
 }
 
 /// The audio effects the browser offers, with their default parameters.
-pub const AUDIO_EFFECTS: [AudioEffectKind; 8] = [
+pub const AUDIO_EFFECTS: [AudioEffectKind; 11] = [
     AudioEffectKind::HighPass { cutoff_hz: 80.0 },
     AudioEffectKind::Equalizer {
         low_db: 0.0,
@@ -126,6 +133,9 @@ pub const AUDIO_EFFECTS: [AudioEffectKind; 8] = [
         mix: 20.0,
     },
     AudioEffectKind::EnhanceSpeech { amount: 70.0 },
+    AudioEffectKind::FillLeft,
+    AudioEffectKind::FillRight,
+    AudioEffectKind::SwapChannels,
 ];
 
 impl AudioEffectKind {
@@ -141,6 +151,9 @@ impl AudioEffectKind {
             Self::DeEsser { .. } => "De-esser",
             Self::Reverb { .. } => "Reverb",
             Self::EnhanceSpeech { .. } => "Enhance Speech",
+            Self::FillLeft => "Fill Left with Right",
+            Self::FillRight => "Fill Right with Left",
+            Self::SwapChannels => "Swap Channels",
             Self::Plugin { .. } => "Plugin",
         }
     }
@@ -190,7 +203,7 @@ impl AudioEffectKind {
                 ("Mix (%)", 0.0, 100.0),
             ],
             Self::EnhanceSpeech { .. } => &[("Amount (%)", 0.0, 100.0)],
-            Self::Plugin { .. } => &[],
+            Self::FillLeft | Self::FillRight | Self::SwapChannels | Self::Plugin { .. } => &[],
         }
     }
 
@@ -225,7 +238,9 @@ impl AudioEffectKind {
             } => vec![frequency_hz, threshold_db, reduction_db],
             Self::Reverb { size, damping, mix } => vec![size, damping, mix],
             Self::EnhanceSpeech { amount } => vec![amount],
-            Self::Plugin { .. } => Vec::new(),
+            Self::FillLeft | Self::FillRight | Self::SwapChannels | Self::Plugin { .. } => {
+                Vec::new()
+            }
         }
     }
 
@@ -264,7 +279,13 @@ impl AudioEffectKind {
             },
             (Self::Reverb { .. }, &[size, damping, mix]) => Self::Reverb { size, damping, mix },
             (Self::EnhanceSpeech { .. }, &[amount]) => Self::EnhanceSpeech { amount },
-            (plugin @ Self::Plugin { .. }, &[]) => plugin,
+            (
+                fixed @ (Self::FillLeft
+                | Self::FillRight
+                | Self::SwapChannels
+                | Self::Plugin { .. }),
+                &[],
+            ) => fixed,
             _ => return None,
         })
     }

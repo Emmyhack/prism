@@ -673,3 +673,41 @@ fn enhance_speech_at_zero_leaves_the_sound_alone() -> Result<(), Box<dyn std::er
     assert!(tail.abs() < 0.1, "tail {tail} dB");
     Ok(())
 }
+
+/// A source with different, steady levels on its two channels.
+struct TwoSided;
+
+impl MixSource for TwoSided {
+    fn read(&mut self, _source: usize, _start_frame: i64, out: &mut [f32]) -> usize {
+        for frame in out.chunks_exact_mut(2) {
+            frame[0] = 0.5;
+            frame[1] = -0.25;
+        }
+        out.len() / 2
+    }
+}
+
+#[test]
+fn channel_effects_route_each_side() -> Result<(), Box<dyn std::error::Error>> {
+    use super::ChannelMap;
+    let frame = |effects: Vec<ClipEffect>| -> Result<[f32; 2], Box<dyn std::error::Error>> {
+        let out = render(&plan(effects, 4_800), &mut TwoSided, 2_400, 1, 1)?;
+        Ok([out[0], out[1]])
+    };
+    let [left, right] = frame(Vec::new())?;
+    assert!(left > 0.0 && right < 0.0, "{left} {right}");
+    let close = |a: [f32; 2], b: [f32; 2]| (a[0] - b[0]).abs() < 1e-6 && (a[1] - b[1]).abs() < 1e-6;
+    let fill_left = frame(vec![ClipEffect::Channels(ChannelMap::FillLeft)])?;
+    assert!(close(fill_left, [right, right]), "{fill_left:?}");
+    let fill_right = frame(vec![ClipEffect::Channels(ChannelMap::FillRight)])?;
+    assert!(close(fill_right, [left, left]), "{fill_right:?}");
+    let swapped = frame(vec![ClipEffect::Channels(ChannelMap::Swap)])?;
+    assert!(close(swapped, [right, left]), "{swapped:?}");
+    // Swapping twice puts them back.
+    let twice = frame(vec![
+        ClipEffect::Channels(ChannelMap::Swap),
+        ClipEffect::Channels(ChannelMap::Swap),
+    ])?;
+    assert!(close(twice, [left, right]), "{twice:?}");
+    Ok(())
+}
