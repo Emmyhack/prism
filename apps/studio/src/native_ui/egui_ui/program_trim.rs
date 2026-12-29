@@ -40,6 +40,15 @@ const CONTROLS: [(&str, &str, &str); 8] = [
     (en("Exit"), en("Leave Trim mode · Esc"), "trim.exit"),
 ];
 
+/// Points of horizontal drag per trimmed frame in the two-up.
+const DRAG_POINTS: f32 = 6.0;
+
+/// Frames a horizontal drag of `dx` points trims; right is later.
+#[allow(clippy::cast_possible_truncation)]
+fn drag_frames(dx: f32) -> i64 {
+    (dx / DRAG_POINTS).round() as i64
+}
+
 impl Studio {
     /// Whether Trim mode replaces the Program picture.
     pub(super) fn trim_active(&self) -> bool {
@@ -103,23 +112,7 @@ impl Studio {
                     StrokeKind::Inside,
                 );
             }
-            let response = ui
-                .interact(picture, ui.id().with(("trim-side", index)), Sense::click())
-                .on_hover_text(if index == 0 {
-                    tr("Trim the outgoing clip's out point (ripple)")
-                } else {
-                    tr("Trim the incoming clip's in point (ripple)")
-                });
-            if response.clicked() {
-                self.ui.invoke_command_invoked(
-                    if index == 0 {
-                        "trim.side.out"
-                    } else {
-                        "trim.side.in"
-                    }
-                    .into(),
-                );
-            }
+            self.trim_picture_input(ui, &painter, picture, index);
         }
         if let Some(tracks) = self.runtime.trim_tracks() {
             painter.text(
@@ -131,6 +124,61 @@ impl Studio {
             );
         }
         self.trim_controls(ui, bar, side);
+    }
+
+    /// A picture of the two-up: a click picks its side; a drag trims it
+    /// (#710), Ctrl/⌘-drag rolls.
+    fn trim_picture_input(&self, ui: &Ui, painter: &egui::Painter, picture: Rect, index: usize) {
+        let response = ui
+            .interact(
+                picture,
+                ui.id().with(("trim-side", index)),
+                Sense::click_and_drag(),
+            )
+            .on_hover_cursor(egui::CursorIcon::ResizeHorizontal)
+            .on_hover_text(if index == 0 {
+                tr("Trim the outgoing clip's out point (ripple) · drag to trim, Ctrl/⌘-drag to roll")
+            } else {
+                tr("Trim the incoming clip's in point (ripple) · drag to trim, Ctrl/⌘-drag to roll")
+            });
+        #[cfg(test)]
+        {
+            self.probe.borrow_mut().trim_pictures[index] = Some(picture);
+        }
+        // Dragging trims (#710): a frame per DRAG_POINTS, committed on
+        // release.
+        let frames = super::timeline_lanes::drag_delta(ui, &response)
+            .map_or(0, |delta| drag_frames(delta.x));
+        if response.dragged() && frames != 0 {
+            painter.text(
+                picture.center(),
+                Align2::CENTER_CENTER,
+                tr_with("{} frames", &format!("{frames:+}")),
+                egui::FontId::monospace(16.0),
+                theme::TEXT_STRONG,
+            );
+        }
+        if response.drag_stopped() {
+            let side = if ui.input(|input| input.modifiers.command) {
+                TrimSide::Roll
+            } else if index == 0 {
+                TrimSide::Out
+            } else {
+                TrimSide::In
+            };
+            if let Err(error) = self.runtime.drag_trim(&self.ui, side, frames) {
+                self.ui.set_feedback(error.into());
+            }
+        } else if response.clicked() {
+            self.ui.invoke_command_invoked(
+                if index == 0 {
+                    "trim.side.out"
+                } else {
+                    "trim.side.in"
+                }
+                .into(),
+            );
+        }
     }
 
     /// Out, Roll and In, then the trim and playback buttons.

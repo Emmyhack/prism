@@ -437,6 +437,29 @@ impl NativeExportRuntime {
         Ok(())
     }
 
+    /// A drag in the two-up (#710): sets the session's side and trims it by
+    /// `frames`, as one undoable step; nothing for no frames.
+    pub(super) fn drag_trim(
+        &self,
+        ui: &PrismStudio,
+        side: TrimSide,
+        frames: i64,
+    ) -> Result<(), String> {
+        self.trim
+            .borrow_mut()
+            .as_mut()
+            .ok_or_else(not_trimming)?
+            .side = side;
+        if frames == 0 {
+            return Ok(());
+        }
+        let delta = self
+            .frame_duration()
+            .checked_mul_i64(frames)
+            .map_err(|error| error.to_string())?;
+        self.trim_by(ui, delta)
+    }
+
     /// Extend Edit (#692) in Trim mode: moves the open edit to the playhead
     /// with the session's side. `None` outside Trim mode.
     pub(super) fn extend_trim_edit(&self, ui: &PrismStudio) -> Option<Result<(), String>> {

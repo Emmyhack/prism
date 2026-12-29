@@ -198,3 +198,55 @@ fn untargeted_tracks_are_left_alone() -> TestResult {
     assert_eq!(fixture.clip(S)?, (s(4), s(4)));
     Ok(())
 }
+
+#[test]
+fn dragging_in_the_two_up_trims() -> TestResult {
+    use crate::native_ui::egui_ui::test_window::TestWindow;
+    let fixture = fixture("drag")?;
+    fixture.target(&[0]);
+    let window = TestWindow::new(&fixture.ui, &fixture.runtime)?;
+    window.set_size(1440, 900);
+    fixture.ui.set_active_workspace("EDIT".into());
+    fixture.runtime.playhead.set(s(4));
+    fixture.run("timeline.trim_mode")?;
+    window.draw("TRIM_DRAG")?;
+    let [outgoing, incoming] = window.probe().trim_pictures;
+    let (outgoing, incoming) = (outgoing.ok_or("outgoing")?, incoming.ok_or("incoming")?);
+    let depth = fixture.runtime.undo.borrow().len();
+    let frame = fixture.runtime.frame_duration();
+    let frames = |count: i64| frame.checked_mul_i64(count);
+
+    // 60 points right on the outgoing picture: its out point ten frames
+    // later, rippled.
+    let from = outgoing.center();
+    window.drag(from, from + egui::vec2(60.0, 0.0))?;
+    assert_eq!(
+        fixture.clip(P)?.1,
+        s(4).checked_add(frames(10)?)?,
+        "{}",
+        fixture.ui.get_feedback()
+    );
+    assert_eq!(
+        fixture.clip(Q)?.0,
+        s(4).checked_add(frames(10)?)?,
+        "rippled"
+    );
+    assert_eq!(fixture.runtime.undo.borrow().len(), depth + 1);
+
+    // 30 points left on the incoming picture: its in point five frames
+    // earlier.
+    let length = fixture.clip(Q)?.1;
+    let from = incoming.center();
+    window.drag(from, from - egui::vec2(30.0, 0.0))?;
+    assert_eq!(fixture.clip(Q)?.1, length.checked_add(frames(5)?)?);
+    assert_eq!(fixture.runtime.undo.borrow().len(), depth + 2);
+
+    // A click still only picks the side.
+    window.click(outgoing.center())?;
+    assert_eq!(fixture.runtime.undo.borrow().len(), depth + 2);
+    assert_eq!(
+        fixture.runtime.trim.borrow().as_ref().map(|t| t.side),
+        Some(crate::native_ui::trim_mode::TrimSide::Out)
+    );
+    Ok(())
+}
