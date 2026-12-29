@@ -258,6 +258,22 @@ impl Studio {
             },
             S,
             item("Match Frame", clip, C("source.match_frame")),
+            // Replace Edit (#696).
+            Entry::Submenu(
+                "Replace With Clip",
+                vec![
+                    item(
+                        "From Source Monitor",
+                        clip && self.ui.get_source_ready(),
+                        C("clip.replace_source"),
+                    ),
+                    item(
+                        "From Source Monitor, Match Frame",
+                        clip && self.ui.get_source_ready(),
+                        C("clip.replace_source_match"),
+                    ),
+                ],
+            ),
             item("Reveal in Project", clip, C("clip.reveal_project")),
             item(
                 crate::native_ui::reveal_ui::reveal_label(),

@@ -549,6 +549,19 @@ impl NativeExportRuntime {
                 self.match_frame(ui)
             }
             "source.match_frame" => self.match_frame(ui),
+            "clip.replace_source" | "clip.replace_source_match" => {
+                self.replace_from_source(ui, command == "clip.replace_source_match")
+            }
+            "clip.replace_dropped" => {
+                // Alt/Option-drop of a Project item onto a clip: from its start.
+                let media = self.selected_media_id(ui)?;
+                self.replace_clip(
+                    ui,
+                    ui.get_selected_clip_index(),
+                    media,
+                    super::replace_edit::ReplaceFrom::Start(RationalTime::ZERO),
+                )
+            }
             "source.reverse_match_frame" => self.reverse_match_frame(ui),
             "source.export_frame" => self.export_source_frame(ui),
             "source.step_backward" | "source.step_forward" => {

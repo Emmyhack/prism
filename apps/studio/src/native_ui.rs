@@ -1335,6 +1335,9 @@ mod recovery;
 mod render_bar;
 mod render_cache;
 mod render_pass;
+mod replace_edit;
+#[cfg(test)]
+mod replace_edit_tests;
 #[cfg(test)]
 mod reveal_tests;
 mod reveal_ui;
