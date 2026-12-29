@@ -1353,6 +1353,9 @@ mod source_bounds;
 mod source_match;
 mod source_playback;
 mod text_tools;
+mod three_point;
+#[cfg(test)]
+mod three_point_tests;
 mod timeline_keyframes;
 mod track_edit;
 pub(crate) mod track_heights;
