@@ -198,6 +198,9 @@ pub struct ClipSnapshotDto {
     /// Whether a re-timed audio clip keeps its pitch; absent when it does.
     #[serde(skip_serializing_if = "super::pitch_dtos::is_kept")]
     pub maintain_pitch: bool,
+    /// Whether the clip is shown and heard (#682); absent means it is.
+    #[serde(skip_serializing_if = "super::clip_enable_dtos::is_enabled")]
+    pub enabled: bool,
     /// What an audio clip holds; absent when untyped.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub audio_type: Option<super::AudioTypeDto>,
@@ -297,6 +300,7 @@ fn clip_snapshot(project: &Project, clip: &prism_project::Clip) -> ClipSnapshotD
         blend_mode: project.clip_blend_mode(clip.id).into(),
         frame_sampling: project.clip_frame_sampling(clip.id).into(),
         maintain_pitch: project.clip_maintains_pitch(clip.id),
+        enabled: project.clip_enabled(clip.id),
         audio_type: project.clip_audio_type(clip.id).map(Into::into),
         effects: project
             .clip_effects(clip.id)

@@ -28,6 +28,7 @@ mod blend_modes;
 mod caption_styles;
 mod caption_tracks;
 mod captions;
+mod clip_enable;
 mod clip_groups;
 mod clip_pitch;
 mod drop_frame;
@@ -65,7 +66,7 @@ use schema::{
     validate_database,
 };
 
-const STORAGE_SCHEMA_VERSION: u32 = 72;
+const STORAGE_SCHEMA_VERSION: u32 = 73;
 type StoredSequences = (
     BTreeMap<SequenceId, Sequence>,
     BTreeMap<SequenceId, RationalTime>,
@@ -210,6 +211,7 @@ pub fn load_from_connection(connection: &Connection) -> Result<Project, Persiste
     let clip_blend_modes = blend_modes::read(connection)?;
     let clip_frame_sampling = frame_sampling::read(connection)?;
     let clip_pitch_follows_speed = clip_pitch::read(connection)?;
+    let clip_disabled = clip_enable::read(connection)?;
     let track_names = track_names::read(connection)?;
     let media_field_orders = field_orders::read(connection)?;
     let media_pixel_aspects = pixel_aspects::read(connection)?;
@@ -257,6 +259,7 @@ pub fn load_from_connection(connection: &Connection) -> Result<Project, Persiste
         clip_blend_modes,
         clip_frame_sampling,
         clip_pitch_follows_speed,
+        clip_disabled,
         track_names,
         transition_settings,
         clip_audio_types,
@@ -348,7 +351,8 @@ fn temporary_path(path: &Path) -> PathBuf {
 fn clear_project(transaction: &Transaction<'_>) -> Result<(), rusqlite::Error> {
     transaction.execute_batch(multicam::CLEAR)?;
     transaction.execute_batch(
-        "DELETE FROM clip_audio_type;
+        "DELETE FROM clip_disabled;
+         DELETE FROM clip_audio_type;
          DELETE FROM clip_blend_mode;
          DELETE FROM clip_audio_effect;
          DELETE FROM track_audio_effect;
@@ -497,10 +501,7 @@ fn write_project(transaction: &Transaction<'_>, project: &Project) -> Result<(),
     audio_effects::write(transaction, project)?;
     audio_plugins::write(transaction, project)?;
     drop_frame::write(transaction, project)?;
-    blend_modes::write(transaction, project)?;
-    frame_sampling::write(transaction, project)?;
-    clip_pitch::write(transaction, project)?;
-    clip_groups::write(transaction, project)?;
+    write_clip_settings(transaction, project)?;
     track_names::write(transaction, project)?;
     write_interpretations(transaction, project)?;
     transition_settings::write(transaction, project)?;
@@ -515,6 +516,18 @@ fn write_project(transaction: &Transaction<'_>, project: &Project) -> Result<(),
     multicam::write(transaction, project)?;
     media_bins::write(transaction, project)?;
     Ok(())
+}
+
+/// Per-clip settings: blend mode, frame sampling, pitch, enabled, groups.
+fn write_clip_settings(
+    transaction: &Transaction<'_>,
+    project: &Project,
+) -> Result<(), PersistenceError> {
+    blend_modes::write(transaction, project)?;
+    frame_sampling::write(transaction, project)?;
+    clip_pitch::write(transaction, project)?;
+    clip_enable::write(transaction, project)?;
+    clip_groups::write(transaction, project)
 }
 
 fn write_keyframes(

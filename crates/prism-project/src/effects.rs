@@ -1069,8 +1069,9 @@ impl Project {
         }
     }
 
-    /// Gives `to` the same video and audio effects as `from` (a split's other
-    /// half, a copy).
+    /// Gives `to` the same video and audio effects, blend mode, audio type,
+    /// frame sampling, pitch setting and enabled state as `from` (a split's
+    /// other half, a copy).
     pub fn copy_clip_effects(&mut self, from: ClipId, to: ClipId) {
         let effects = self.clip_effects(from).to_vec();
         self.set_clip_effects(to, effects);
@@ -1081,6 +1082,13 @@ impl Project {
         self.set_clip_blend_mode(to, mode);
         let kind = self.clip_audio_type(from);
         self.set_clip_audio_type(to, kind);
+        // Frame sampling and pitch were left behind on a split (#682).
+        let sampling = self.clip_frame_sampling(from);
+        self.set_clip_frame_sampling(to, sampling);
+        let maintain = self.clip_maintains_pitch(from);
+        self.set_clip_maintain_pitch(to, maintain);
+        let enabled = self.clip_enabled(from);
+        self.set_clip_enabled(to, enabled);
     }
 
     /// Drops effects of clips no longer on any timeline. The command engine
@@ -1099,6 +1107,7 @@ impl Project {
         self.retain_live_clip_blend_modes(&live);
         self.retain_live_clip_frame_sampling(&live);
         self.retain_live_clip_pitch(&live);
+        self.retain_live_clip_enable(&live);
         self.retain_live_clip_groups(&live);
         self.retain_live_track_names();
         self.retain_live_transition_settings();

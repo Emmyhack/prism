@@ -174,6 +174,9 @@ pub fn render_sequence_audio(
     project: &Project,
     sequence_id: SequenceId,
 ) -> Result<Vec<f32>, ExportError> {
+    // As export hears it: interpreted sources, no disabled clips (#682).
+    let conformed = super::frame_rates::conform(project)?;
+    let project = conformed.as_ref().unwrap_or(project);
     let duration = project
         .sequences
         .get(&sequence_id)
@@ -209,6 +212,9 @@ pub fn render_sequence_speech_wav(
     output: &Path,
     cancellation: Option<&ExportCancellation>,
 ) -> Result<bool, ExportError> {
+    // As export hears it: interpreted sources, no disabled clips (#682).
+    let conformed = super::frame_rates::conform(project)?;
+    let project = conformed.as_ref().unwrap_or(project);
     let duration = project
         .sequences
         .get(&sequence_id)

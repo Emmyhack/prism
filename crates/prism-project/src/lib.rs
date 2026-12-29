@@ -8,6 +8,7 @@ mod blend_modes;
 mod caption_style;
 mod caption_tracks;
 mod captions;
+mod clip_enable;
 mod clip_groups;
 mod clip_pitch;
 mod track_names;
@@ -249,6 +250,7 @@ pub struct Project {
     clip_blend_modes: BTreeMap<ClipId, ClipBlendMode>,
     clip_frame_sampling: BTreeMap<ClipId, FrameSampling>,
     clip_pitch_follows_speed: BTreeSet<ClipId>,
+    clip_disabled: BTreeSet<ClipId>,
     track_names: BTreeMap<TrackId, String>,
     transition_settings: BTreeMap<TransitionId, TransitionSettings>,
     title_styles: BTreeMap<TitleId, TitleStyle>,
@@ -298,6 +300,7 @@ impl Project {
             clip_blend_modes: BTreeMap::new(),
             clip_frame_sampling: BTreeMap::new(),
             clip_pitch_follows_speed: BTreeSet::new(),
+            clip_disabled: BTreeSet::new(),
             track_names: BTreeMap::new(),
             transition_settings: BTreeMap::new(),
             title_styles: BTreeMap::new(),
@@ -357,6 +360,7 @@ impl Project {
             clip_blend_modes: state.clip_blend_modes,
             clip_frame_sampling: state.clip_frame_sampling,
             clip_pitch_follows_speed: state.clip_pitch_follows_speed,
+            clip_disabled: state.clip_disabled,
             track_names: state.track_names,
             transition_settings: state.transition_settings,
             title_styles: state.title_styles,
@@ -706,6 +710,7 @@ impl Project {
         self.validate_clip_blend_modes()?;
         self.validate_clip_frame_sampling()?;
         self.validate_clip_pitch()?;
+        self.validate_clip_enable()?;
         self.validate_transition_settings()?;
         self.validate_title_styles()?;
         self.validate_clip_audio_types()?;
@@ -996,6 +1001,8 @@ pub struct RestoredProject {
     pub clip_frame_sampling: BTreeMap<ClipId, FrameSampling>,
     /// Audio clips whose pitch follows their speed (#572).
     pub clip_pitch_follows_speed: BTreeSet<ClipId>,
+    /// Disabled clips (#682, schema v73).
+    pub clip_disabled: BTreeSet<ClipId>,
     /// Names given to tracks (#629, schema v69).
     pub track_names: BTreeMap<TrackId, String>,
     /// Direction and softness of moving transitions other than the

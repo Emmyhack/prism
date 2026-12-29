@@ -267,7 +267,8 @@ pub(super) fn playback_plan(
     ffprobe: &Path,
 ) -> Result<(PlaybackPlan, Option<String>), String> {
     // Sources read at an assumed frame rate play as speed (#668).
-    let conformed = project.at_file_rates().map_err(|error| error.to_string())?;
+    // Interpreted sources at file time, disabled clips left out (#682).
+    let conformed = project.for_output().map_err(|error| error.to_string())?;
     let project = conformed.as_ref().unwrap_or(project);
     let Some(sequence) = project.active_sequence() else {
         return Ok((PlaybackPlan::silent(), None));

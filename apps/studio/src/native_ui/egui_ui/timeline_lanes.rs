@@ -10,6 +10,8 @@ use crate::native_ui::toolkit::Model;
 use crate::native_ui::{TimelineClipItem, TrackItem};
 use egui::{Align2, Color32, Pos2, Rect, Response, Sense, Stroke, StrokeKind, Ui, pos2, vec2};
 
+/// Laid over a disabled clip (#682): its colour shows through, darkened.
+const DISABLED_VEIL: Color32 = Color32::from_rgba_premultiplied(0x14, 0x12, 0x18, 0xa0);
 const VIDEO: [Color32; 3] = [
     Color32::from_rgb(0x4f, 0x43, 0x6a),
     Color32::from_rgb(0x75, 0x60, 0x99),
@@ -717,6 +719,23 @@ impl Studio {
             CLIP_TEXT,
             rect.width() - 10.0 - reserved,
         );
+        // A disabled clip (#682) is veiled, its name struck through.
+        if clip.disabled {
+            painter.rect_filled(rect, 2.0, DISABLED_VEIL);
+            let width = painter
+                .layout_no_wrap(clip.name.to_string(), theme::font(10.0), CLIP_TEXT)
+                .size()
+                .x
+                .min(rect.width() - 10.0 - reserved)
+                .max(0.0);
+            painter.line_segment(
+                [
+                    pos2(rect.left() + 5.0, rect.top() + 7.5),
+                    pos2(rect.left() + 5.0 + width, rect.top() + 7.5),
+                ],
+                Stroke::new(1.0, CLIP_TEXT),
+            );
+        }
     }
 
     fn timeline_keyframes(
@@ -945,6 +964,20 @@ impl Studio {
                 ui.close();
             }
         };
+        // Enable (#682), ticked while the clip is shown and heard.
+        let enable = if clip.disabled {
+            format!("   {}", tr("Enable"))
+        } else {
+            format!("✓ {}", tr("Enable"))
+        };
+        if ui
+            .add(egui::Button::new(enable).shortcut_text(tr("Shift E")))
+            .clicked()
+        {
+            self.clip_command(index, clip.selected, "clip.enable");
+            ui.close();
+        }
+        ui.separator();
         for (label, command) in [
             (en("Cut"), "timeline.cut"),
             (en("Copy"), "timeline.copy"),

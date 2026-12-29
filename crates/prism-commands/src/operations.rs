@@ -657,6 +657,37 @@ pub(super) fn set_clip_frame_sampling(
     })
 }
 
+/// Enables or disables clips of a sequence (#682).
+pub(super) fn set_clips_enabled(
+    project: &mut Project,
+    sequence_id: SequenceId,
+    clip_ids: &[ClipId],
+    enabled: bool,
+) -> Result<Event, CommandError> {
+    let sequence = project
+        .sequences
+        .get(&sequence_id)
+        .ok_or(CommandError::SequenceNotFound)?;
+    if clip_ids.is_empty() {
+        return Err(CommandError::ClipNotFound);
+    }
+    for clip_id in clip_ids {
+        let track = sequence
+            .tracks
+            .iter()
+            .find(|track| track.clips.iter().any(|clip| clip.id == *clip_id))
+            .ok_or(CommandError::ClipNotFound)?;
+        ensure_track_editable(track)?;
+    }
+    for clip_id in clip_ids {
+        project.set_clip_enabled(*clip_id, enabled);
+    }
+    Ok(Event::ClipsEnabledChanged {
+        ids: clip_ids.to_vec(),
+        enabled,
+    })
+}
+
 /// Sets whether an audio clip keeps its pitch when re-timed.
 pub(super) fn set_clip_maintain_pitch(
     project: &mut Project,
