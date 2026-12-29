@@ -21,57 +21,158 @@ pub(super) const FLOOR_DB: f32 = -40.0;
 /// The loudest volume the band reaches, in dB.
 pub(super) const CEILING_DB: f32 = 15.0;
 
-/// Whether `property` is drawn as a rubber band.
-pub(super) fn is_band(property: AnimatedProperty) -> bool {
-    matches!(
-        property,
-        AnimatedProperty::Opacity | AnimatedProperty::AudioGain
-    )
+/// How a band's values are counted and shown.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum Unit {
+    /// Gain by decibels from [`FLOOR_DB`] to [`CEILING_DB`], silence at
+    /// the bottom.
+    Decibels,
+    /// A fraction shown as a percentage, to the whole percent.
+    Percent,
+    /// Output pixels, whole.
+    Pixels,
+    /// Degrees, to a tenth.
+    Degrees,
+    /// An effect setting, to a thousandth of its range.
+    Plain,
 }
 
-/// How high `value` sits in the clip, from 0 (bottom) to 1 (top): opacity
-/// directly, volume by decibels from [`FLOOR_DB`] to [`CEILING_DB`].
-pub(super) fn height(property: AnimatedProperty, value: f32) -> f32 {
-    match property {
-        AnimatedProperty::AudioGain if value <= 0.0 => 0.0,
-        AnimatedProperty::AudioGain => {
-            ((20.0 * value.log10() - FLOOR_DB) / (CEILING_DB - FLOOR_DB)).clamp(0.0, 1.0)
-        }
-        _ => value.clamp(0.0, 1.0),
+/// How a band maps its property's values to heights (#698, #716): the
+/// property's range from bottom to top, and its name.
+#[derive(Clone, Debug, PartialEq)]
+pub(super) struct BandScale {
+    unit: Unit,
+    low: f32,
+    high: f32,
+    name: String,
+}
+
+impl BandScale {
+    /// Volume, by decibels.
+    pub(super) fn volume() -> Self {
+        Self::new(Unit::Decibels, 0.0, 1.0, "Volume")
     }
-}
 
-/// The value at `height` (0 to 1): opacity to whole percent, volume to a
-/// tenth of a dB, silence at the bottom.
-pub(super) fn value_at(property: AnimatedProperty, height: f32) -> f32 {
-    let height = height.clamp(0.0, 1.0);
-    match property {
-        AnimatedProperty::AudioGain if height <= 0.0 => 0.0,
-        AnimatedProperty::AudioGain => {
-            let db = FLOOR_DB + height * (CEILING_DB - FLOOR_DB);
-            10_f32.powf((db * 10.0).round() / 10.0 / 20.0)
-        }
-        _ => (height * 100.0).round() / 100.0,
+    /// Opacity, 0 to 100%.
+    pub(super) fn opacity() -> Self {
+        Self::new(Unit::Percent, 0.0, 1.0, "Opacity")
     }
-}
 
-/// "Opacity 65%" or "Volume −6.0 dB".
-pub(super) fn label(property: AnimatedProperty, value: f32) -> String {
-    match property {
-        AnimatedProperty::AudioGain if value <= 0.0 => "Volume −∞ dB".to_owned(),
-        AnimatedProperty::AudioGain => {
-            let db = 20.0 * value.log10();
-            let text = format!("{:.1}", db.abs());
-            let sign = if db < -0.05 {
-                "−"
-            } else if db > 0.05 {
-                "+"
-            } else {
-                ""
-            };
-            format!("Volume {sign}{text} dB")
+    fn new(unit: Unit, low: f32, high: f32, name: &str) -> Self {
+        Self {
+            unit,
+            low,
+            high,
+            name: name.to_owned(),
         }
-        _ => format!("Opacity {:.0}%", value * 100.0),
+    }
+
+    /// The scale of `property` on `clip`: transforms by their usual range
+    /// (position a frame either way), effect settings by theirs; `None`
+    /// for an effect setting the clip lacks.
+    pub(super) fn of(
+        project: &Project,
+        sequence_id: SequenceId,
+        clip: &Clip,
+        property: AnimatedProperty,
+    ) -> Option<Self> {
+        let canvas = project.sequence_canvas(sequence_id);
+        #[allow(clippy::cast_precision_loss)]
+        let (width, height) = canvas.map_or((1920.0, 1080.0), |canvas| {
+            (canvas.width as f32, canvas.height as f32)
+        });
+        Some(match property {
+            AnimatedProperty::AudioGain => Self::volume(),
+            AnimatedProperty::Opacity => Self::opacity(),
+            AnimatedProperty::PositionX => Self::new(Unit::Pixels, -width, width, "Position X"),
+            AnimatedProperty::PositionY => Self::new(Unit::Pixels, -height, height, "Position Y"),
+            AnimatedProperty::ScaleX => Self::new(Unit::Percent, 0.01, 4.0, "Scale X"),
+            AnimatedProperty::ScaleY => Self::new(Unit::Percent, 0.01, 4.0, "Scale Y"),
+            AnimatedProperty::Rotation => Self::new(Unit::Degrees, -360.0, 360.0, "Rotation"),
+            AnimatedProperty::Effect { effect, setting } => {
+                let (effect, setting) = (usize::from(effect), usize::from(setting));
+                let (name, low, high) = project
+                    .clip_effects(clip.id)
+                    .get(effect)
+                    .and_then(|found| super::effects_ui::ranges(&found.kind).get(setting).cloned())
+                    .or_else(|| {
+                        project
+                            .clip_audio_effects(clip.id)
+                            .get(effect)
+                            .and_then(|found| found.kind.ranges().get(setting).copied())
+                            .map(|(name, low, high)| (name.to_owned(), low, high))
+                    })?;
+                Self::new(Unit::Plain, low, high, &name)
+            }
+        })
+    }
+
+    /// The property's name, such as "Opacity" or an effect setting's.
+    pub(super) fn name(&self) -> &str {
+        &self.name
+    }
+
+    /// How high `value` sits, from 0 (bottom) to 1 (top).
+    pub(super) fn height(&self, value: f32) -> f32 {
+        match self.unit {
+            Unit::Decibels if value <= 0.0 => 0.0,
+            Unit::Decibels => {
+                ((20.0 * value.log10() - FLOOR_DB) / (CEILING_DB - FLOOR_DB)).clamp(0.0, 1.0)
+            }
+            _ if self.high > self.low => {
+                ((value - self.low) / (self.high - self.low)).clamp(0.0, 1.0)
+            }
+            _ => 0.0,
+        }
+    }
+
+    /// The value at `height` (0 to 1), rounded as the unit is shown.
+    pub(super) fn value_at(&self, height: f32) -> f32 {
+        let height = height.clamp(0.0, 1.0);
+        let raw = self.low + height * (self.high - self.low);
+        let rounded = match self.unit {
+            Unit::Decibels if height <= 0.0 => return 0.0,
+            Unit::Decibels => {
+                let db = FLOOR_DB + height * (CEILING_DB - FLOOR_DB);
+                return 10_f32.powf((db * 10.0).round() / 10.0 / 20.0);
+            }
+            Unit::Percent => (raw * 100.0).round() / 100.0,
+            Unit::Pixels => raw.round(),
+            Unit::Degrees => (raw * 10.0).round() / 10.0,
+            Unit::Plain => {
+                let step = (self.high - self.low) / 1000.0;
+                if step > 0.0 {
+                    (raw / step).round() * step
+                } else {
+                    raw
+                }
+            }
+        };
+        rounded.clamp(self.low, self.high)
+    }
+
+    /// "Opacity 65%", "Volume −6.0 dB", "Rotation 45.0°" or "Blur 2.5".
+    pub(super) fn label(&self, value: f32) -> String {
+        let name = &self.name;
+        match self.unit {
+            Unit::Decibels if value <= 0.0 => format!("{name} −∞ dB"),
+            Unit::Decibels => {
+                let db = 20.0 * value.log10();
+                let text = format!("{:.1}", db.abs());
+                let sign = if db < -0.05 {
+                    "−"
+                } else if db > 0.05 {
+                    "+"
+                } else {
+                    ""
+                };
+                format!("{name} {sign}{text} dB")
+            }
+            Unit::Percent => format!("{name} {:.0}%", value * 100.0),
+            Unit::Pixels => format!("{name} {value:.0} px"),
+            Unit::Degrees => format!("{name} {value:.1}°"),
+            Unit::Plain => format!("{name} {value:.2}"),
+        }
     }
 }
 
@@ -99,6 +200,8 @@ pub(super) struct BandKey {
 #[derive(Clone, Debug, PartialEq)]
 pub(super) struct Band {
     pub(super) property: AnimatedProperty,
+    /// How its values map to heights, and their name.
+    pub(super) scale: BandScale,
     /// The value with no keyframes.
     pub(super) level: f32,
     /// Its keyframes in time order.
@@ -217,7 +320,194 @@ fn time_of(length: RationalTime, frame: RationalTime, ratio: f32) -> Result<Rati
     drag_time(length, frame, ratio)
 }
 
+/// `property` on `clip` without keyframes: its transform, its effect's
+/// setting, or unity volume.
+fn static_level(project: &Project, clip: &Clip, property: AnimatedProperty) -> f32 {
+    let transform = clip.transform;
+    match property {
+        AnimatedProperty::PositionX => transform.position_x,
+        AnimatedProperty::PositionY => transform.position_y,
+        AnimatedProperty::ScaleX => transform.scale_x,
+        AnimatedProperty::ScaleY => transform.scale_y,
+        AnimatedProperty::Rotation => transform.rotation_degrees,
+        AnimatedProperty::Opacity => transform.opacity,
+        AnimatedProperty::AudioGain => 1.0,
+        AnimatedProperty::Effect { effect, setting } => project
+            .clip_effects(clip.id)
+            .get(usize::from(effect))
+            .map(|found| found.kind.values())
+            .or_else(|| {
+                project
+                    .clip_audio_effects(clip.id)
+                    .get(usize::from(effect))
+                    .map(|found| found.kind.values())
+            })
+            .and_then(|values| values.get(usize::from(setting)).copied())
+            .unwrap_or(0.0),
+    }
+}
+
+/// The command that sets `property` on `clip` to `value` without
+/// keyframes: its transform or its effect's setting; volume as one point
+/// at the start, which holds.
+fn level_command(
+    project: &Project,
+    sequence_id: SequenceId,
+    reference: ClipRef,
+    clip: &Clip,
+    property: AnimatedProperty,
+    value: f32,
+) -> Result<Command, String> {
+    let mut transform = clip.transform;
+    let field = match property {
+        AnimatedProperty::PositionX => &mut transform.position_x,
+        AnimatedProperty::PositionY => &mut transform.position_y,
+        AnimatedProperty::ScaleX => &mut transform.scale_x,
+        AnimatedProperty::ScaleY => &mut transform.scale_y,
+        AnimatedProperty::Rotation => &mut transform.rotation_degrees,
+        AnimatedProperty::Opacity => &mut transform.opacity,
+        AnimatedProperty::AudioGain => {
+            return Ok(keyframe_command(
+                sequence_id,
+                reference,
+                PropertyKeyframe {
+                    property,
+                    time: RationalTime::ZERO,
+                    value,
+                    interpolation: KeyframeInterpolation::Linear,
+                },
+            ));
+        }
+        AnimatedProperty::Effect { effect, setting } => {
+            return effect_level_command(project, sequence_id, reference, (effect, setting), value);
+        }
+    };
+    *field = value;
+    Ok(Command::SetClipTransform {
+        sequence_id,
+        track_id: reference.track_id,
+        clip_id: reference.clip_id,
+        transform,
+    })
+}
+
+/// The command that sets setting `setting` of the clip's effect `effect`
+/// (video or audio) to `value`.
+fn effect_level_command(
+    project: &Project,
+    sequence_id: SequenceId,
+    reference: ClipRef,
+    (effect, setting): (u8, u8),
+    value: f32,
+) -> Result<Command, String> {
+    let gone = || "That effect is no longer on the clip".to_owned();
+    let (effect, setting) = (usize::from(effect), usize::from(setting));
+    let changed = |mut values: Vec<f32>| {
+        *values.get_mut(setting)? = value;
+        Some(values)
+    };
+    let mut video = project.clip_effects(reference.clip_id).to_vec();
+    if let Some(found) = video.get_mut(effect) {
+        found.kind = changed(found.kind.values())
+            .and_then(|values| found.kind.with_values(&values))
+            .ok_or_else(gone)?;
+        return Ok(Command::SetClipEffects {
+            sequence_id,
+            track_id: reference.track_id,
+            clip_id: reference.clip_id,
+            effects: video,
+        });
+    }
+    let mut audio = project.clip_audio_effects(reference.clip_id).to_vec();
+    let found = audio.get_mut(effect).ok_or_else(gone)?;
+    found.kind = changed(found.kind.values())
+        .and_then(|values| found.kind.with_values(&values))
+        .ok_or_else(gone)?;
+    Ok(Command::SetClipAudioEffects {
+        sequence_id,
+        track_id: reference.track_id,
+        clip_id: reference.clip_id,
+        effects: audio,
+    })
+}
+
 impl NativeExportRuntime {
+    /// What the clip at `index` can show as its rubber band (#716), as
+    /// Effect Controls names them: its volume, or its transform; then its
+    /// effects' settings.
+    pub(super) fn band_choices(&self, index: i32) -> Vec<(String, String)> {
+        let project = self.project.borrow();
+        let Some(project) = project.as_ref() else {
+            return Vec::new();
+        };
+        let Ok((sequence_id, reference, clip)) = located(project, index) else {
+            return Vec::new();
+        };
+        let audio = project.sequences[&sequence_id]
+            .tracks
+            .iter()
+            .find(|track| track.id == reference.track_id)
+            .is_some_and(|track| track.kind == TrackKind::Audio);
+        let basic: &[AnimatedProperty] = if audio {
+            &[AnimatedProperty::AudioGain]
+        } else {
+            &[
+                AnimatedProperty::Opacity,
+                AnimatedProperty::PositionX,
+                AnimatedProperty::PositionY,
+                AnimatedProperty::ScaleX,
+                AnimatedProperty::ScaleY,
+                AnimatedProperty::Rotation,
+            ]
+        };
+        let effects: Vec<usize> = if audio {
+            project
+                .clip_audio_effects(clip.id)
+                .iter()
+                .map(|effect| effect.kind.values().len())
+                .collect()
+        } else {
+            project
+                .clip_effects(clip.id)
+                .iter()
+                .map(|effect| effect.kind.values().len())
+                .collect()
+        };
+        let settings = effects.into_iter().enumerate().flat_map(|(effect, count)| {
+            (0..count).filter_map(move |setting| {
+                Some(AnimatedProperty::Effect {
+                    effect: u8::try_from(effect).ok()?,
+                    setting: u8::try_from(setting).ok()?,
+                })
+            })
+        });
+        basic
+            .iter()
+            .copied()
+            .chain(settings)
+            .filter_map(|property| {
+                let scale = BandScale::of(project, sequence_id, clip, property)?;
+                Some((
+                    super::timeline_keyframes::property_id(property),
+                    scale.name().to_owned(),
+                ))
+            })
+            .collect()
+    }
+
+    /// `value` of `target`'s `property` as its band names it, such as
+    /// "Opacity 65%".
+    fn band_label(&self, target: BandTarget, property: AnimatedProperty, value: f32) -> String {
+        let scale = match target {
+            BandTarget::Track(_) => Some(BandScale::volume()),
+            BandTarget::Clip(index) => self.project.borrow().as_ref().and_then(|project| {
+                let (sequence_id, _, clip) = located(project, index).ok()?;
+                BandScale::of(project, sequence_id, clip, property)
+            }),
+        };
+        scale.unwrap_or_else(BandScale::opacity).label(value)
+    }
+
     /// The band of `property` on `target`, sampled at `samples` places
     /// (at least two) from `from` to `to` across it.
     pub(super) fn band(
@@ -244,7 +534,8 @@ impl NativeExportRuntime {
         let places = (0..=last).map(|step| from + (to - from) * step as f32 / last as f32);
         match target {
             BandTarget::Clip(index) => {
-                let (_, _, clip) = located(project, index).ok()?;
+                let (sequence_id, _, clip) = located(project, index).ok()?;
+                let scale = BandScale::of(project, sequence_id, clip, property)?;
                 let length = clip.timeline_duration().ok()?;
                 let keys = project
                     .clip_keyframes(clip.id)
@@ -263,10 +554,8 @@ impl NativeExportRuntime {
                     .collect();
                 Some(Band {
                     property,
-                    level: match property {
-                        AnimatedProperty::Opacity => clip.transform.opacity,
-                        _ => 1.0,
-                    },
+                    scale,
+                    level: static_level(project, clip, property),
                     keys,
                     samples,
                     from,
@@ -289,6 +578,7 @@ impl NativeExportRuntime {
                     .collect();
                 Some(Band {
                     property: AnimatedProperty::AudioGain,
+                    scale: BandScale::volume(),
                     level: project.track_audio(track_id).gain,
                     keys,
                     samples,
@@ -327,33 +617,13 @@ impl NativeExportRuntime {
                 }
                 BandTarget::Clip(index) => {
                     let (sequence_id, reference, clip) = located(project, index)?;
-                    match property {
-                        AnimatedProperty::Opacity => Command::SetClipTransform {
-                            sequence_id,
-                            track_id: reference.track_id,
-                            clip_id: reference.clip_id,
-                            transform: prism_project::ClipTransform {
-                                opacity: value,
-                                ..clip.transform
-                            },
-                        },
-                        AnimatedProperty::AudioGain => keyframe_command(
-                            sequence_id,
-                            reference,
-                            PropertyKeyframe {
-                                property,
-                                time: RationalTime::ZERO,
-                                value,
-                                interpolation: KeyframeInterpolation::Linear,
-                            },
-                        ),
-                        _ => return Err("Only opacity and volume have a rubber band".to_owned()),
-                    }
+                    level_command(project, sequence_id, reference, clip, property, value)?
                 }
             }
         };
-        self.commit_commands(ui, vec![command], &label(property, value))?;
-        ui.set_feedback(label(property, value).into());
+        let shown = self.band_label(target, property, value);
+        self.commit_commands(ui, vec![command], &shown)?;
+        ui.set_feedback(shown.into());
         Ok(())
     }
 
@@ -465,7 +735,7 @@ impl NativeExportRuntime {
             Ok(())
         })?;
         if let Some((_, value)) = changes.first() {
-            ui.set_feedback(label(property, *value).into());
+            ui.set_feedback(self.band_label(target, property, *value).into());
         }
         Ok(())
     }
@@ -495,7 +765,7 @@ impl NativeExportRuntime {
             key.value = value;
             Ok(())
         })?;
-        ui.set_feedback(label(property, value).into());
+        ui.set_feedback(self.band_label(target, property, value).into());
         Ok(())
     }
 
@@ -554,7 +824,13 @@ impl NativeExportRuntime {
             keys.sort_by_key(|key| key.time);
             Ok(())
         })?;
-        ui.set_feedback(format!("Added a keyframe · {}", label(property, value.get())).into());
+        ui.set_feedback(
+            format!(
+                "Added a keyframe · {}",
+                self.band_label(target, property, value.get())
+            )
+            .into(),
+        );
         Ok(())
     }
 
@@ -599,22 +875,38 @@ impl NativeExportRuntime {
 
 #[cfg(test)]
 mod tests {
-    use super::{height, label, value_at};
-    use prism_project::AnimatedProperty::{AudioGain, Opacity};
+    use super::{BandScale, Unit};
 
     #[test]
     fn heights_map_opacity_and_decibels() {
-        assert!((height(Opacity, 0.65) - 0.65).abs() < 1e-6);
-        assert!((value_at(Opacity, 0.654) - 0.65).abs() < 1e-6);
+        let (opacity, volume) = (BandScale::opacity(), BandScale::volume());
+        assert!((opacity.height(0.65) - 0.65).abs() < 1e-6);
+        assert!((opacity.value_at(0.654) - 0.65).abs() < 1e-6);
         // 0 dB sits 40/55 of the way up; the bottom is silence.
-        assert!((height(AudioGain, 1.0) - 40.0 / 55.0).abs() < 1e-6);
-        assert!(height(AudioGain, 0.0).abs() < f32::EPSILON);
-        assert!(value_at(AudioGain, 0.0).abs() < f32::EPSILON);
-        let half = value_at(AudioGain, 34.0 / 55.0);
+        assert!((volume.height(1.0) - 40.0 / 55.0).abs() < 1e-6);
+        assert!(volume.height(0.0).abs() < f32::EPSILON);
+        assert!(volume.value_at(0.0).abs() < f32::EPSILON);
+        let half = volume.value_at(34.0 / 55.0);
         assert!((20.0 * half.log10() + 6.0).abs() < 1e-3, "−6 dB");
-        assert_eq!(label(AudioGain, half), "Volume −6.0 dB");
-        assert_eq!(label(AudioGain, 1.0), "Volume 0.0 dB");
-        assert_eq!(label(AudioGain, 0.0), "Volume −∞ dB");
-        assert_eq!(label(Opacity, 0.65), "Opacity 65%");
+        assert_eq!(volume.label(half), "Volume −6.0 dB");
+        assert_eq!(volume.label(1.0), "Volume 0.0 dB");
+        assert_eq!(volume.label(0.0), "Volume −∞ dB");
+        assert_eq!(opacity.label(0.65), "Opacity 65%");
+    }
+
+    #[test]
+    fn other_properties_span_their_ranges() {
+        let position = BandScale::new(Unit::Pixels, -1920.0, 1920.0, "Position X");
+        assert!((position.height(0.0) - 0.5).abs() < 1e-6);
+        assert!((position.value_at(0.75) - 960.0).abs() < 1e-3);
+        assert_eq!(position.label(-12.0), "Position X -12 px");
+        let rotation = BandScale::new(Unit::Degrees, -360.0, 360.0, "Rotation");
+        assert!((rotation.value_at(0.5625) - 45.0).abs() < 1e-3);
+        assert_eq!(rotation.label(45.0), "Rotation 45.0°");
+        let scale = BandScale::new(Unit::Percent, 0.01, 4.0, "Scale X");
+        assert!((scale.value_at(0.0) - 0.01).abs() < 1e-6, "never zero");
+        let blur = BandScale::new(Unit::Plain, 0.0, 50.0, "Blur");
+        assert!((blur.value_at(0.0501) - 2.5).abs() < 1e-3);
+        assert_eq!(blur.label(2.5), "Blur 2.50");
     }
 }

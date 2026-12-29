@@ -6946,3 +6946,37 @@ The recommended design, chosen 2026-12-29.
   - Persistence: keyframes round-trip, and a v73 file migrates.
   - Studio: Key in a real window keys Scale, and Apply Title saves the
     keyframes to the file and the renderer draws them.
+
+## Rubber bands for every property (#716)
+
+The recommended design, chosen 2026-12-29, following Premiere's clip
+keyframe display.
+
+- **Any keyframed property can be the rubber band**, not only Opacity
+  and Volume. That covers Position X/Y, Scale X/Y, Rotation, and every
+  setting of the clip's video or audio effects. The band shows the
+  property chosen in Effect Controls' Keyframes section, or in **Show
+  Keyframes ›** on the clip's right-click menu, which ticks the current
+  one.
+- **Each property spans its range from the clip's foot to its top:**
+  - Opacity: 0 to 100%.
+  - Volume: −40 to +15 dB, with silence at the bottom.
+  - Position: a frame's width or height either way.
+  - Scale: 1% to 400%.
+  - Rotation: −360° to 360°.
+  - Effect settings: the range Effect Controls gives them.
+  Values are kept to whole percent, whole pixels, tenths of a degree or
+  thousandths of an effect's range. Hovering and dragging name the
+  value, such as "Rotation 45.0°".
+- Editing works as before:
+  - Drag the line.
+  - Ctrl/⌘-click to add a keyframe.
+  - Drag keyframes in time and value.
+  - Alt/Option-click to delete one.
+
+  Without keyframes, dragging the line changes the clip's transform or
+  the effect's setting in one undoable step.
+- **Tests.** In `rubber_band` (unit tests), each property's range maps to
+  heights and back. In `rubber_band_tests`, Show Keyframes lists the
+  picture's transform and the sound's volume, and in a real window a
+  rotation band is dragged to 180° and then Ctrl/⌘-clicked to key it.
