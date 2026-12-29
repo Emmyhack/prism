@@ -7135,3 +7135,36 @@ The recommended design, chosen 2026-12-29.
     where placed, with nothing below.
   - In Studio, New Shape › Polygon, Gradient On in Properties, and the
     blank-title refusal.
+
+## Project Manager: timecode and codecs (#723)
+
+The recommended design, chosen 2026-12-29.
+
+- **Trimmed picture copies keep their place in source timecode.** The
+  copy's first frame is given the original's timecode moved on by the
+  frames trimmed off (the trim starts on a frame), counted in the
+  original's numbering, so drop-frame stays drop-frame. It is written as
+  the movie's timecode track (`tmcd`).
+  - A source without timecode gives a copy without one.
+  - The original's timecode is always cleared first, at file and stream
+    level, so it is never carried over unshifted.
+  - Sound-only copies are WAV files without a broadcast time reference,
+    as before.
+- **The Codec menu** in the Project Manager dialog, under Trim to used
+  ranges, offers:
+  - ProRes 422 HQ, the default as before
+  - ProRes 422
+  - ProRes 422 LT
+  - DNxHR HQ (8-bit 4:2:2)
+  - H.264 (CRF 16, 4:2:0)
+
+  The copies are always QuickTime movies with 24-bit sound.
+  - DNxHR needs pictures of at least 256 × 120. A smaller one fails with
+    ffmpeg's own message naming the size, and nothing is left behind.
+- **The report** names each trimmed copy's codec and starting timecode.
+- **Tests:**
+  - `shifted_timecode`: whole seconds, an hour rolling over, and a
+    drop-frame minute that skips two numbers.
+  - The plan carries the shifted timecode.
+  - Real media: a drop-frame movie trimmed from 9.009 s starts at
+    01:00:09;00, in ProRes and again in H.264.

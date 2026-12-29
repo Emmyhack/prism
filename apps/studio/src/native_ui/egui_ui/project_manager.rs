@@ -6,7 +6,7 @@ use egui::{Rect, Ui, pos2};
 
 impl Studio {
     pub(super) fn project_manager_dialog(&self, ui: &mut Ui) {
-        let Some(inner) = Self::dialog_box(ui, 460.0, 318.0, "Project Manager") else {
+        let Some(inner) = Self::dialog_box(ui, 460.0, 346.0, "Project Manager") else {
             self.runtime.manager_open.set(false);
             return;
         };
@@ -32,7 +32,7 @@ impl Studio {
         body.radio_value(
             &mut options.trim,
             true,
-            tr("Trim to used ranges (ProRes 422 HQ, 24-bit sound)"),
+            tr("Trim to used ranges (re-encoded, keeping timecode)"),
         );
         body.add_enabled_ui(options.trim, |ui| {
             ui.horizontal(|ui| {
@@ -43,6 +43,18 @@ impl Studio {
                         .speed(0.1)
                         .suffix(" s"),
                 );
+            });
+            ui.horizontal(|ui| {
+                ui.label(tr("Codec"));
+                egui::ComboBox::from_id_salt("manager-codec")
+                    .selected_text(options.codec.label())
+                    .show_ui(ui, |ui| {
+                        for codec in prism_media::TrimCodec::ALL {
+                            ui.selectable_value(&mut options.codec, codec, codec.label());
+                        }
+                    })
+                    .response
+                    .on_hover_text(tr("The trimmed pictures' codec; sound is always 24-bit"));
             });
         });
         body.checkbox(&mut options.exclude_unused, tr("Leave out unused media"));

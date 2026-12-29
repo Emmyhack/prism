@@ -1,7 +1,8 @@
 //! Project Manager's media work (`docs/QUESTIONS.md`, "Project Manager"):
 //! a copy of a file checked against the original by SHA-256, and a copy of
-//! the part of a file a project uses, re-encoded to an editing codec so it
-//! starts exactly where asked.
+//! the part of a file a project uses, re-encoded to a chosen codec so it
+//! starts exactly where asked, keeping the original's timecode
+//! (`docs/QUESTIONS.md`, "Project Manager: timecode and codecs (#723)").
 
 use crate::MediaError;
 use crate::camera_card::{hash_file, hex};
@@ -92,6 +93,107 @@ pub fn copy_file_verified(
     result
 }
 
+/// The codec a trimmed copy's picture is written in, always in a
+/// `QuickTime` movie with 24-bit sound.
+#[derive(Clone, Copy, Debug, Default, Eq, PartialEq)]
+pub enum TrimCodec {
+    /// Apple `ProRes` 422 HQ, 10-bit: the safe editing default.
+    #[default]
+    ProRes422Hq,
+    /// Apple `ProRes` 422, 10-bit.
+    ProRes422,
+    /// Apple `ProRes` 422 LT, 10-bit and smaller.
+    ProRes422Lt,
+    /// Avid `DNxHR` HQ, 8-bit, for Avid and broadcast pipelines.
+    DnxhrHq,
+    /// H.264 at high quality, much smaller but slower to edit.
+    H264,
+}
+
+impl TrimCodec {
+    /// Every codec, in menu order.
+    pub const ALL: [Self; 5] = [
+        Self::ProRes422Hq,
+        Self::ProRes422,
+        Self::ProRes422Lt,
+        Self::DnxhrHq,
+        Self::H264,
+    ];
+
+    /// The name shown in menus and reports.
+    #[must_use]
+    pub const fn label(self) -> &'static str {
+        match self {
+            Self::ProRes422Hq => "ProRes 422 HQ",
+            Self::ProRes422 => "ProRes 422",
+            Self::ProRes422Lt => "ProRes 422 LT",
+            Self::DnxhrHq => "DNxHR HQ",
+            Self::H264 => "H.264",
+        }
+    }
+
+    /// The `FFmpeg` arguments that encode the picture.
+    fn video_args(self) -> &'static [&'static str] {
+        match self {
+            Self::ProRes422Hq => &[
+                "-c:v",
+                "prores_ks",
+                "-profile:v",
+                "3",
+                "-pix_fmt",
+                "yuv422p10le",
+            ],
+            Self::ProRes422 => &[
+                "-c:v",
+                "prores_ks",
+                "-profile:v",
+                "2",
+                "-pix_fmt",
+                "yuv422p10le",
+            ],
+            Self::ProRes422Lt => &[
+                "-c:v",
+                "prores_ks",
+                "-profile:v",
+                "1",
+                "-pix_fmt",
+                "yuv422p10le",
+            ],
+            Self::DnxhrHq => &[
+                "-c:v",
+                "dnxhd",
+                "-profile:v",
+                "dnxhr_hq",
+                "-pix_fmt",
+                "yuv422p",
+            ],
+            Self::H264 => &[
+                "-c:v", "libx264", "-preset", "medium", "-crf", "16", "-pix_fmt", "yuv420p",
+            ],
+        }
+    }
+}
+
+/// The timecode `offset` later than `timecode`, at `rate` frames a second
+/// and in the same numbering (drop-frame or not): where a copy trimmed
+/// `offset` into a file starts. `None` when `timecode` cannot be read.
+#[must_use]
+pub fn shifted_timecode(
+    timecode: &str,
+    rate: RationalTime,
+    offset: RationalTime,
+) -> Option<String> {
+    let text = timecode.trim();
+    let drop = text.contains(';') || text.contains('.');
+    let numbering = prism_timeline::Timecode::new(rate, drop)?;
+    if drop != numbering.is_drop_frame() || text.split([':', ';', '.']).count() != 4 {
+        return None;
+    }
+    let start = numbering.parse(text).filter(|frame| *frame >= 0)?;
+    let frame = start.checked_add(numbering.frame_at(offset))?;
+    Some(numbering.format(frame))
+}
+
 /// The part of a media file to keep, and where.
 #[derive(Clone, Debug)]
 pub struct TrimRequest {
@@ -101,11 +203,17 @@ pub struct TrimRequest {
     pub start: RationalTime,
     /// How long it lasts.
     pub duration: RationalTime,
-    /// The new file: a `QuickTime` movie (`ProRes` 422 HQ picture, 24-bit
-    /// sound) when `video`, else a WAV or `QuickTime` file of 24-bit sound.
+    /// The new file: a `QuickTime` movie (picture in [`Self::codec`],
+    /// 24-bit sound) when `video`, else a WAV or `QuickTime` file of 24-bit
+    /// sound.
     pub output: PathBuf,
     /// Whether the original has a picture.
     pub video: bool,
+    /// The picture's codec.
+    pub codec: TrimCodec,
+    /// The timecode the copy's first frame is given, usually from
+    /// [`shifted_timecode`]; none leaves the copy without one.
+    pub timecode: Option<String>,
 }
 
 fn seconds(time: RationalTime) -> String {
@@ -152,18 +260,15 @@ pub fn trim_media(
         .arg(&request.source)
         .args(["-t", &seconds(request.duration), "-map_metadata", "0"]);
     if request.video {
-        command.args([
-            "-map",
-            "0:v:0",
-            "-map",
-            "0:a?",
-            "-c:v",
-            "prores_ks",
-            "-profile:v",
-            "3",
-            "-pix_fmt",
-            "yuv422p10le",
-        ]);
+        command
+            .args(["-map", "0:v:0", "-map", "0:a?"])
+            .args(request.codec.video_args());
+        // The original's timecode would name the wrong frame: the copy's
+        // is moved on by what was trimmed off, or left out.
+        command.args(["-metadata", "timecode=", "-metadata:s:v:0", "timecode="]);
+        if let Some(timecode) = &request.timecode {
+            command.args(["-write_tmcd", "1", "-timecode", timecode]);
+        }
     } else {
         command.args(["-map", "0:a"]);
     }
@@ -186,7 +291,36 @@ pub fn trim_media(
 
 #[cfg(test)]
 mod tests {
-    use super::copy_file_verified;
+    use super::{TrimCodec, copy_file_verified, shifted_timecode};
+    use prism_timeline::RationalTime;
+
+    #[test]
+    fn trimmed_copies_start_their_timecode_where_they_were_cut()
+    -> Result<(), Box<dyn std::error::Error>> {
+        let rate = RationalTime::from_integer(25);
+        let two_seconds = RationalTime::from_integer(2);
+        assert_eq!(
+            shifted_timecode("10:00:00:00", rate, two_seconds).as_deref(),
+            Some("10:00:02:00")
+        );
+        assert_eq!(
+            shifted_timecode("01:59:59:24", rate, RationalTime::new(1, 25)?).as_deref(),
+            Some("02:00:00:00")
+        );
+        // Drop-frame stays drop-frame: a minute on from 00:00:59;29 skips
+        // 01:00:00 and 01:00:01.
+        let ntsc = RationalTime::new(30_000, 1_001)?;
+        assert_eq!(
+            shifted_timecode("00:00:59;29", ntsc, RationalTime::new(1_001, 30_000)?).as_deref(),
+            Some("00:01:00;02")
+        );
+        assert_eq!(shifted_timecode("not a timecode", rate, two_seconds), None);
+        assert_eq!(TrimCodec::default(), TrimCodec::ProRes422Hq);
+        for codec in TrimCodec::ALL {
+            assert!(codec.video_args().contains(&"-c:v"), "{}", codec.label());
+        }
+        Ok(())
+    }
     use std::sync::atomic::AtomicBool;
 
     #[test]
