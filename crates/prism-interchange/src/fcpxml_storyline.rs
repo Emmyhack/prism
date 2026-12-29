@@ -292,6 +292,7 @@ impl Reader {
                 held,
                 markers,
                 link,
+                enabled: node.get("enabled") != Some("0"),
             },
             picture,
             sound,
@@ -403,9 +404,16 @@ impl Reader {
                 let Some(items) = tidy(&track.items) else {
                     continue;
                 };
+                // Every clip off is how a hidden track is written (FCPXML
+                // has no track switch): the track is off and its clips on.
                 let off = track.clips > 0 && track.disabled == track.clips;
-                if !off {
-                    self.disabled += track.disabled;
+                let mut items = items;
+                if off {
+                    for item in &mut items {
+                        if let Item::Clip(clip) = item {
+                            clip.enabled = true;
+                        }
+                    }
                 }
                 let default = if kind == TrackKind::Audio {
                     audios += 1;

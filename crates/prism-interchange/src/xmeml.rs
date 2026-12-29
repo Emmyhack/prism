@@ -310,9 +310,10 @@ impl Writer {
         let length = self.file_lengths.get(&clip.path).copied().unwrap_or(0);
         let _ = writeln!(
             text,
-            "          <clipitem id=\"{}\">\n            <name>{}</name>\n            <enabled>TRUE</enabled>\n            <duration>{length}</duration>\n            {}\n            <start>{start}</start>\n            <end>{end}</end>\n            <in>{source_in}</in>\n            <out>{source_out}</out>",
+            "          <clipitem id=\"{}\">\n            <name>{}</name>\n            <enabled>{}</enabled>\n            <duration>{length}</duration>\n            {}\n            <start>{start}</start>\n            <end>{end}</end>\n            <in>{source_in}</in>\n            <out>{source_out}</out>",
             place.id,
             escape(clip.name.as_str()),
+            if clip.enabled { "TRUE" } else { "FALSE" },
             self.rate_xml
         );
         self.file(text, &clip.path, length);

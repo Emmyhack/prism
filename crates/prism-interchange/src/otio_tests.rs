@@ -21,6 +21,7 @@ fn sample() -> Timeline {
         held,
         markers: Vec::new(),
         link,
+        enabled: true,
     };
     let mut first = clip(
         "/media/shot one.mov",

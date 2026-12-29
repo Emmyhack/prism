@@ -209,7 +209,6 @@ struct Notes {
     generators: usize,
     nested: usize,
     reversed: usize,
-    disabled: usize,
     overlapping: usize,
     unknown_transitions: usize,
     edge_transitions: usize,
@@ -235,12 +234,6 @@ impl Notes {
             "reversed clip plays",
             "reversed clips play",
             "forwards: Prism does not import reverse speed",
-        );
-        report.count(
-            self.disabled,
-            "disabled clip was",
-            "disabled clips were",
-            "imported enabled",
         );
         report.count(
             self.overlapping,
@@ -533,9 +526,6 @@ impl Reader<'_> {
             return Ok(None);
         };
         let (speed, held) = self.speed(item)?;
-        if !item.flag("enabled", true) {
-            self.notes.disabled += 1;
-        }
         let markers = item
             .children("marker")
             .map(|marker| self.marker(marker))
@@ -563,6 +553,7 @@ impl Reader<'_> {
                 held,
                 markers,
                 link: self.links.get(&id).copied(),
+                enabled: item.flag("enabled", true),
             },
         }))
     }

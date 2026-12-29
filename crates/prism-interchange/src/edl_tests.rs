@@ -16,6 +16,7 @@ fn clip(name: &str, start: RationalTime, duration: RationalTime, speed: i64) -> 
         held: false,
         markers: Vec::new(),
         link: None,
+        enabled: true,
     }
 }
 
@@ -158,6 +159,34 @@ fn ntsc_counts_thirty_frames_a_second_and_rounds_between_frames() -> Result<(), 
         report
             .lines()
             .contains(&"Times between frames were rounded to the nearest frame".to_owned())
+    );
+    Ok(())
+}
+
+#[test]
+fn a_disabled_clip_is_left_out_as_black_with_its_dissolve() -> Result<(), InterchangeError> {
+    let mut timeline = sample();
+    if let Item::Clip(b) = &mut timeline.tracks[0].items[3] {
+        b.enabled = false;
+    }
+    let (text, report) = write_edl(&timeline)?;
+    let expected = "\
+TITLE: Edit
+FCM: NON-DROP FRAME
+
+001  AX       V     C    00:00:02:00 00:00:05:00 01:00:01:00 01:00:04:00
+* FROM CLIP NAME: a.mov
+* SOURCE FILE: /media/a.mov
+* LOC: 01:00:02:00 GREEN   Beat
+002  AX       V     C    00:00:05:00 00:00:05:00 01:00:06:00 01:00:07:00
+* FROM CLIP NAME: still.mov
+* SOURCE FILE: /media/still.mov
+M2   AX       000.0                00:00:05:00
+";
+    assert_eq!(text, expected);
+    assert_eq!(
+        report.lines()[0],
+        "1 disabled clip was left out as black: an EDL cannot switch a clip off"
     );
     Ok(())
 }

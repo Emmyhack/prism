@@ -141,7 +141,7 @@ fn write_clip(clip: &Clip, rate: RationalTime) -> Value {
         "source_range": write_range(clip.source_start, clip.duration, rate),
         "effects": effects,
         "markers": clip.markers.iter().map(|marker| write_marker(marker, rate)).collect::<Vec<_>>(),
-        "enabled": true,
+        "enabled": clip.enabled,
         "media_references": {
             "DEFAULT_MEDIA": {
                 "OTIO_SCHEMA": "ExternalReference.1",
@@ -275,7 +275,6 @@ struct Reader {
     nested: usize,
     references: usize,
     effects: usize,
-    disabled: usize,
     reversed: usize,
     clamped: usize,
     held_audio: usize,
@@ -301,12 +300,6 @@ impl Reader {
             "clip effect was",
             "clip effects were",
             "left out",
-        );
-        report.count(
-            self.disabled,
-            "disabled clip was",
-            "disabled clips were",
-            "imported as enabled",
         );
         report.count(
             self.reversed,
@@ -453,9 +446,6 @@ impl Reader {
             self.references += 1;
             return Ok(Item::Gap(duration));
         };
-        if value.get("enabled").and_then(Value::as_bool) == Some(false) {
-            self.disabled += 1;
-        }
         let (speed, held) = self.retiming(value, kind)?;
         let mut markers = Vec::new();
         for marker in value
@@ -480,6 +470,7 @@ impl Reader {
             link: prism_field(value, "link")
                 .and_then(Value::as_u64)
                 .and_then(|link| u32::try_from(link).ok()),
+            enabled: value.get("enabled").and_then(Value::as_bool) != Some(false),
         }))
     }
 

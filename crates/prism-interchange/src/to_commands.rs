@@ -64,6 +64,7 @@ pub fn import_commands(
         moved: 0,
         source_markers: Vec::new(),
         links: BTreeMap::new(),
+        disabled: Vec::new(),
     };
     if let Some(canvas) = timeline
         .canvas
@@ -88,6 +89,14 @@ pub fn import_commands(
         builder.marker_details(id, marker);
     }
     builder.link_clips();
+    if !builder.disabled.is_empty() {
+        // Before tracks lock, which would refuse it.
+        builder.commands.push(Command::SetClipsEnabled {
+            sequence_id,
+            clip_ids: std::mem::take(&mut builder.disabled),
+            enabled: false,
+        });
+    }
     let mut report = Report::default();
     report.count(
         builder.offline,
@@ -136,6 +145,8 @@ struct Builder<'a> {
     moved: usize,
     source_markers: Vec<(MediaAssetId, RationalTime, String)>,
     links: BTreeMap<u32, Vec<(TrackId, ClipId)>>,
+    /// Clips the file has switched off (#684).
+    disabled: Vec<ClipId>,
 }
 
 impl Builder<'_> {
@@ -234,6 +245,9 @@ impl Builder<'_> {
             source_start: clip.source_start,
             source_duration,
         });
+        if !clip.enabled {
+            self.disabled.push(id);
+        }
         if !clip.held && clip.speed != normal {
             self.commands.push(Command::SetClipSpeed {
                 sequence_id,
