@@ -10,6 +10,9 @@ mod colour_hue;
 mod colour_mode;
 #[cfg(test)]
 mod colour_mode_tests;
+#[cfg(test)]
+mod context_menu_tests;
+mod context_menus;
 mod edit;
 mod effect_controls;
 mod effect_controls_clip;

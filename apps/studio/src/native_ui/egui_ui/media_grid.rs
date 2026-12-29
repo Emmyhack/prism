@@ -193,37 +193,21 @@ impl Studio {
                     ui.close();
                 }
             };
-            item(ui, "Insert at Playhead", !card.offline, "source.insert");
-            item(
-                ui,
-                "Overwrite at Playhead",
-                !card.offline,
-                "source.overwrite",
-            );
-            item(ui, "Append to Sequence", !card.offline, "source.append");
+            // The command items, shared with the command palette (#690).
+            let [edits, file, tasks, import] = super::context_menus::media_items(card);
+            let group = |ui: &mut Ui, items: Vec<super::context_menus::ContextItem>| {
+                for (label, enabled, command) in items {
+                    item(ui, label, enabled, command);
+                }
+            };
+            group(ui, edits);
             ui.separator();
-            item(ui, "Find in Timeline", card.uses > 0, "media.find_timeline");
-            item(
-                ui,
-                crate::native_ui::reveal_ui::reveal_label(),
-                !card.offline,
-                "media.reveal_file",
-            );
-            item(ui, "Relink Media…", true, "media.relink_source");
+            group(ui, file);
             self.move_to_bin_menu(ui, card.index);
             self.media_label_menu(ui, card);
-            item(ui, "Generate Proxy", !card.offline, "media.generate_proxy");
-            item(ui, "Conform Frame Rate", !card.offline, "media.conform");
-            item(ui, "Interpret Footage…", true, "media.interpret");
-            item(ui, "Analyse Media", !card.offline, "media.analyse");
-            item(
-                ui,
-                "Find Similar Visuals",
-                !card.offline,
-                "media.find_similar",
-            );
+            group(ui, tasks);
             ui.separator();
-            item(ui, "Import…", true, "project.import_media");
+            group(ui, import);
         });
     }
 }
