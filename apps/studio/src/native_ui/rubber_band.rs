@@ -558,6 +558,24 @@ impl NativeExportRuntime {
         Ok(())
     }
 
+    /// The clip at `index`'s keyframe of `property` at `time`.
+    pub(super) fn clip_band_keyframe(
+        &self,
+        index: i32,
+        property: AnimatedProperty,
+        time: RationalTime,
+    ) -> Result<PropertyKeyframe, String> {
+        let project = self.project.borrow();
+        let project = project.as_ref().ok_or("Open a project first")?;
+        let (_, _, clip) = located(project, index)?;
+        project
+            .clip_keyframes(clip.id)
+            .iter()
+            .find(|stored| stored.property == property && stored.time == time)
+            .copied()
+            .ok_or_else(|| "Keyframe unavailable".to_owned())
+    }
+
     /// Deletes the keyframe at `time` (Alt/Option-click).
     pub(super) fn delete_band_key(
         &self,
