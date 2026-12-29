@@ -167,7 +167,15 @@
     "xmeml",
     "yuva",
     "Nextcloud",
-    "CUDA"
+    "CUDA",
+    "cepstrum",
+    "clipitem",
+    "clipitem's",
+    "rusqlite",
+    "rusqlite's",
+    "submixes",
+    "unpremultiplied",
+    "tmcd"
   ],
   "ignorePaths": [
     "apps/studio/locales/**"

@@ -6026,6 +6026,7 @@ squeezed. How should Prism read pixel shape, and how can an editor correct
 a file that states it wrongly or not at all?
 
 **Answer (the recommended design, chosen 2026-12-28).**
+
 - **Honour the file.** Inspection reads each video stream's
   `sample_aspect_ratio`.
   - Where a source's pixels are not square, its picture is rescaled
@@ -6082,6 +6083,7 @@ a file that states it wrongly or not at all?
 
 **Question.** In the Edit workspace each panel group had a fixed set of
 tabs:
+
 - the Source group: Effect Controls, the mixers, Colour, Scopes and the
   other inspector panels;
 - the Project group: Markers, Effects, Metadata, History and the other
@@ -6092,6 +6094,7 @@ the Audio Track Mixer under the Project panel. How should panels move
 between groups?
 
 **Answer (the recommended design, chosen 2026-12-28).**
+
 - **Dragging.** Drag a tab onto the other group, either its tabs or its
   body, to move the panel there. It joins that group's tabs, in front
   and focused. Dropping it back on its home group returns it.
@@ -6139,6 +6142,7 @@ between groups?
 the end. How should editors arrange tabs in the order they use them?
 
 **Answer (the recommended design, chosen 2026-12-28).**
+
 - **Along a strip.** Drag a tab along its own group's tab strip to
   reorder it. A violet bar shows where it will land, between two tabs:
   before the first other tab whose middle is past the pointer, or at the
@@ -6175,6 +6179,7 @@ source's frame rate be overridden, and what happens to its sound and to
 clips already edited?
 
 **Answer (the recommended design, chosen 2026-12-28).**
+
 - **Model.** A source's frame rate can be set by hand: the rate it is read
   at (assumed), stored with the rate its file states (native), each from 1
   to 240 fps. Source time is then interpreted time: frame `i` sits at
@@ -6220,6 +6225,7 @@ it, but only scripts could set it and preview ignored it. How should the
 dialog offer it, and which parts of preview read it?
 
 **Answer (the recommended design, chosen 2026-12-28).**
+
 - **Dialog.** Under the field orders, a Frame Rate section offers "Use
   Frame Rate from File (60)", naming the rate the file states, or "Assume
   this frame rate:" with a field.
@@ -6264,6 +6270,7 @@ still used the file's own timing. How should the rest of Studio treat an
 interpreted source?
 
 **Answer (the recommended design, chosen 2026-12-28).**
+
 - **One rule.** A source's length is its file's length read at the
   assumed rate: file length × native / assumed
   (`Project::source_time_of_file`). Positions are in that source time,
@@ -6312,6 +6319,7 @@ part of the mix as its own file, such as dialogue, music and effects. How
 should an export provide them?
 
 **Answer (the recommended design, chosen 2026-12-28).**
+
 - **One option.** Stems: No Stems (the default), Per Track or Per
   Submix. It is a Stems section of the Export panel, after Loudness, and
   `export-sequence --stems tracks|submixes`.
@@ -6359,6 +6367,7 @@ archive deliveries often want one file instead: the mix followed by each
 stem as its own audio track. How should Prism offer that?
 
 **Answer (the recommended design, chosen 2026-12-28).**
+
 - **Option.** "Carry stems as audio tracks in the export" appears under
   Export › Stems once stems are chosen; from the CLI it is
   `--stems-in-file`, which needs `--stems`.
@@ -6397,6 +6406,7 @@ upgrades of older projects had never been tested. What should Prism
 guarantee, and how is it shown?
 
 **What checking found.**
+
 - **Opening wrote to the project.** `load` ran the schema upgrade on the
   user's file in place, outside one transaction. Opening an older project
   rewrote it before anything was saved, an interruption mid-upgrade could
@@ -6412,6 +6422,7 @@ guarantee, and how is it shown?
 - **Full disk.** A full disk surfaced as a raw SQLite or OS error.
 
 **Answer (the recommended design, chosen 2026-12-28).**
+
 - **Opening never writes.** `load` opens the file read-only and copies it
   into memory with SQLite's backup API (rusqlite's `backup` feature), where
   the upgrade and validation run. A missing path is an error and creates
@@ -6454,6 +6465,7 @@ Extract, New Sequence, Add Video Track, and every panel, workspace, view
 toggle and language. How should the palette reach every command?
 
 **Answer (the recommended design, chosen 2026-12-28).**
+
 - **Rows.** The curated actions come first, with their descriptions.
   After them comes every other menu item that matches the search, taken
   from the menus as they stand at that moment (`Studio::menu_commands`).
@@ -6489,6 +6501,7 @@ and bring it back in one keystroke. Prism had track visibility and mute,
 but nothing per clip. How should it work?
 
 **Answer (the recommended design, chosen 2026-12-28).**
+
 - **Command.** Clip › Enable is a checked menu item with Shift+E in both
   keyboard presets. It is also on the clip's right-click menu and in
   Commands. It toggles the selection (the group, or the clip) and every
@@ -6547,6 +6560,7 @@ and clips other editors had switched off were imported enabled with a
 report line. How should interchange carry it?
 
 **Answer (the recommended design, chosen 2026-12-29).**
+
 - The neutral timeline's clip gains `enabled`, read from the project.
 - **OpenTimelineIO:** the clip's own `enabled`, written and read.
 - **Final Cut Pro 7 XML:** the clipitem's `<enabled>`, written and read; the
@@ -6574,6 +6588,7 @@ Finder. Prism had neither, so finding a clip's source meant searching the
 Project panel by hand. How should they work?
 
 **Answer (the recommended design, chosen 2026-12-29).**
+
 - **Reveal in Project** is on the clip's right-click menu and the Clip
   menu. It brings the Project panel forward with the clip's source
   selected and scrolled into view, and opens the bin that holds it. The
@@ -6604,6 +6619,7 @@ Project item. How should the palette reach them, and keep reaching new
 ones?
 
 **Answer (the recommended design, chosen 2026-12-29).**
+
 - **One list.** The clip menu and the Project item menu take their command
   items from `context_menus.rs` (`clip_items`, `media_items`), which the
   palette also reads, so a new right-click item is in the palette without
@@ -6635,6 +6651,7 @@ to the playhead. Prism keeps no selected edit point outside Trim mode, so
 which edit should E move?
 
 **Answer (the recommended design, chosen 2026-12-29).**
+
 - **Sequence › Extend Edit to Playhead (E).**
 - **In Trim mode** it moves the open edit to the playhead with the
   session's side: Out and In ripple, Roll rolls. Trim mode follows the edit.
@@ -6668,6 +6685,7 @@ do?
 
 **Answer (the recommended design, chosen 2026-12-29), following
 Premiere.**
+
 - **No sequence marks:** at the playhead, source In to Out, as before.
 - **Sequence In only:** at sequence In.
 - **Sequence Out only:** back-timed, so the source range ends at sequence
@@ -6700,6 +6718,7 @@ Premiere's Replace With Clip (and Alt-drag from the Project panel) and
 Avid's Replace swap the media and keep the rest. How should Prism do it?
 
 **Answer (the recommended design, chosen 2026-12-29).**
+
 - **Clip › Replace With Clip › From Source Monitor:** the selected clip
   plays the Source monitor's media from source In.
 - **… › From Source Monitor, Match Frame:** the Source monitor's current
@@ -6730,6 +6749,7 @@ existed. Premiere's clip rubber bands put the level on the clip itself.
 How should Prism draw and edit it?
 
 **Answer (the recommended design, chosen 2026-12-29).**
+
 - **The line.** On the selected clip with the Selection tool, when the
   Effect Controls property is Opacity (video) or Volume (audio, the default
   for each kind), a line across the clip at its level, following its
@@ -6763,6 +6783,7 @@ bad move meant another pass. Premiere shows track keyframes on the
 timeline track. How should Prism edit them?
 
 **Answer (the recommended design, chosen 2026-12-29).**
+
 - **View › Show Track Volume** (off by default) draws each audio track's
   volume automation as a line across its timeline lane in amber, at its
   points' level, or its fader's when it has none, on the clip rubber
@@ -6794,6 +6815,7 @@ trims would move sync-locked material twice. How should Prism trim
 several tracks?
 
 **Answer (the recommended design, chosen 2026-12-29).**
+
 - **Which edits.** Entering Trim mode, or stepping to the next or
   previous edit, also takes the edit at the same time on every other
   targeted, unlocked track. Tracks with no edit there, and untargeted
@@ -6826,6 +6848,7 @@ swap sides. Premiere does this with the Fill Left with Right, Fill Right
 with Left and Swap Channels effects. How should Prism?
 
 **Answer (the recommended design, chosen 2026-12-29).**
+
 - **Three audio effects with no settings**, in the Effects browser beside
   the others (searching "channel" finds them), on clips and as track
   inserts:
@@ -6853,6 +6876,7 @@ looked grouped only when a click selected more than expected. How should
 Prism show them?
 
 **Answer (the recommended design, chosen 2026-12-29).**
+
 - A grouped clip shows a small group icon (four corner brackets around
   two blocks) in its top-right corner, left of the link badge, in the
   clip text colour. The out-of-sync badge sits left of both.
@@ -6871,6 +6895,7 @@ Premiere and Avid let you drag in the trim monitor. How should Prism's
 two-up respond to a drag?
 
 **Answer (the recommended design, chosen 2026-12-29).**
+
 - Dragging horizontally on the **outgoing** picture ripples the out
   point, and on the **incoming** picture the in point. **Ctrl/⌘-drag** on
   either rolls. The session's side follows the drag; the cursor shows a
@@ -6892,6 +6917,7 @@ Premiere adds guides you place, drag and lock, and saves them as
 templates. How should Prism do custom guides?
 
 **Answer (the recommended design, chosen 2026-12-29).**
+
 - **View › Guides:** Show Guides, Add Horizontal Guide, Add Vertical
   Guide, Lock Guides, Clear Guides, then Save Guide Set…, Apply Guide Set
   and Delete Guide Set. All are in the command palette too.
