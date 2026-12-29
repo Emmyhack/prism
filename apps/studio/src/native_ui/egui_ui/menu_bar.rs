@@ -63,6 +63,16 @@ enum Entry {
     Submenu(&'static str, Vec<Entry>),
 }
 
+/// The keys a menu item shows: its command's keys in the shortcut table,
+/// custom ones included (#727), else its own label.
+fn menu_shortcut(premiere: bool, shortcut: &'static str, act: &Act) -> String {
+    match act {
+        Act::Command(command) => crate::edit_shortcuts::menu_keys(premiere, command),
+        _ => None,
+    }
+    .unwrap_or_else(|| tr(shortcut).into_owned())
+}
+
 fn item(label: impl Into<String>, enabled: bool, act: Act) -> Entry {
     Entry::Item {
         label: label.into(),
@@ -1051,7 +1061,12 @@ impl Studio {
                         Some(false) => format!("   {label}"),
                         None => label.into_owned(),
                     };
-                    let button = egui::Button::new(text).shortcut_text(tr(shortcut));
+                    let keys = menu_shortcut(
+                        self.ui.get_keyboard_preset().as_str() == "Premiere",
+                        shortcut,
+                        &act,
+                    );
+                    let button = egui::Button::new(text).shortcut_text(keys);
                     if ui.add_enabled(enabled, button).clicked() {
                         self.run_menu_act(ui.ctx(), act);
                         ui.close();
@@ -1081,12 +1096,12 @@ impl Studio {
     /// menu path leading to it (`docs/QUESTIONS.md`, "Every menu command in
     /// the command palette (#680)"). Opening the palette itself is left out.
     pub(super) fn menu_commands(&self) -> Vec<MenuCommand> {
-        fn walk(path: &str, entries: Vec<Entry>, found: &mut Vec<MenuCommand>) {
+        fn walk(path: &str, entries: Vec<Entry>, found: &mut Vec<MenuCommand>, premiere: bool) {
             for entry in entries {
                 match entry {
                     Entry::Separator => {}
                     Entry::Submenu(label, inner) => {
-                        walk(&format!("{path} › {}", tr(label)), inner, found);
+                        walk(&format!("{path} › {}", tr(label)), inner, found, premiere);
                     }
                     Entry::Item {
                         label,
@@ -1099,7 +1114,7 @@ impl Studio {
                             found.push(MenuCommand {
                                 path: path.to_owned(),
                                 label: tr(&label).into_owned(),
-                                shortcut: tr(shortcut).into_owned(),
+                                shortcut: menu_shortcut(premiere, shortcut, &act),
                                 enabled,
                                 checked,
                                 act,
@@ -1110,8 +1125,9 @@ impl Studio {
             }
         }
         let mut found = Vec::new();
+        let premiere = self.ui.get_keyboard_preset().as_str() == "Premiere";
         for (title, entries) in self.menus() {
-            walk(&tr(title), entries, &mut found);
+            walk(&tr(title), entries, &mut found, premiere);
         }
         found
     }

@@ -4496,7 +4496,7 @@ layouts, but no key could be changed. How should an editor rebind keys?
   - Plain Delete and Backspace cannot be assigned, since they clear.
   - The Ctrl/⌘ shortcuts outside the table (Undo, Redo, Save, Save As,
     New, Open, Import, Add Edit) and the menu shortcut labels keep their
-    keys.
+    keys. (Since #727 they are table rows, and menus show the table.)
 
 ## Remove Attributes (#610)
 
@@ -7168,3 +7168,35 @@ The recommended design, chosen 2026-12-29.
   - The plan carries the shifted timecode.
   - Real media: a drop-frame movie trimmed from 9.009 s starts at
     01:00:09;00, in ProRes and again in H.264.
+
+## Custom keys for the menus' Ctrl/⌘ shortcuts (#727)
+
+The recommended design, chosen 2026-12-29.
+
+- **Application shortcuts.** New Project (Ctrl/⌘ N), Open, Save,
+  Save As, Import, Undo, Redo and Preferences (Ctrl/⌘ ,) are rows of the
+  shortcut table, in both layouts, marked as application shortcuts.
+  - They work in every workspace (Import, Edit, Colour and Export).
+  - The other rows still work only in the workspaces that have the
+    timeline (Edit and Colour).
+  - The keys hard-coded beside the table are gone, so once one of these
+    is changed or cleared, its old keys do nothing.
+  - Paste Attributes (Ctrl/⌘ Alt V) stays outside the table, which has
+    no Alt keys. The Command Palette (Ctrl/⌘ Shift P) also stays outside,
+    because it must work while the palette is open.
+- **Menus show the table.** Every menu item whose command has a row
+  shows that row's current keys, custom ones included, and none once
+  they are cleared; the command palette lists the same. Items with no
+  row keep their own labels.
+- **Focus.** As before, panel focus decides what Space, the arrow keys
+  and I/O act on: the Source monitor when the Source group has focus,
+  the sequence when Program or the Timeline has it. The table itself is
+  not split by panel, so a custom key still names one binding.
+- **Tests:**
+  - The application rows resolve outside the timeline workspaces and
+    the editing rows do not.
+  - Menu labels are read from the table.
+  - No two rows of a layout share keys.
+  - In a window: Undo moved to Ctrl/⌘ U undoes by U in the Export
+    workspace, Ctrl/⌘ Z does nothing, Ctrl/⌘ S still saves, and Reset
+    brings Ctrl/⌘ Z back.

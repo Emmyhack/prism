@@ -183,26 +183,29 @@ impl Studio {
         {
             return true;
         }
-        if !primary {
-            return false;
+        // Elsewhere the application shortcuts, such as Save and Undo, still
+        // work, by whatever keys the table now gives them (#727).
+        if !editing {
+            let premiere = self.ui.get_keyboard_preset().as_str() == "Premiere";
+            if let Some(crate::edit_shortcuts::Target::Command(command)) =
+                crate::edit_shortcuts::resolve_where(
+                    &key_name(key),
+                    (primary, modifiers.shift, modifiers.alt),
+                    premiere,
+                    false,
+                )
+            {
+                self.ui.invoke_command_invoked(command.into());
+                return true;
+            }
         }
-        let command = match key {
-            Key::Z if modifiers.shift => "edit.redo",
-            Key::Z => "edit.undo",
-            Key::S if modifiers.shift => "project.save_as",
-            Key::S => "project.save",
-            Key::N => "project.new",
-            Key::O => "project.open",
-            Key::I => "project.import_media",
-            Key::K if editing => "timeline.add_edit",
-            // Premiere's Paste Attributes (#634).
-            Key::V if editing && modifiers.alt => "edit.paste_attributes",
-            // Edit › Preferences… (#650).
-            Key::Comma => "edit.preferences",
-            _ => return false,
-        };
-        self.ui.invoke_command_invoked(command.into());
-        true
+        // Premiere's Paste Attributes (#634): the table has no Alt keys.
+        if primary && editing && modifiers.alt && key == Key::V {
+            self.ui
+                .invoke_command_invoked("edit.paste_attributes".into());
+            return true;
+        }
+        false
     }
 }
 
