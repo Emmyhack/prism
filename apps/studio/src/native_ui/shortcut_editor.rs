@@ -269,4 +269,74 @@ mod tests {
         let _ = std::fs::remove_dir_all(&folder);
         Ok(())
     }
+
+    /// Undo moved to Ctrl/⌘ U (#727): it undoes by the new keys in a
+    /// workspace without the timeline too, Ctrl/⌘ Z no longer does, and
+    /// the Edit menu shows the new keys.
+    #[test]
+    fn application_keys_follow_their_changes_everywhere() -> TestResult {
+        set_active(None);
+        let folder = std::env::temp_dir().join(format!("prism-app-keys-{}", std::process::id()));
+        std::fs::create_dir_all(&folder)?;
+        let mut project = Project::new("App keys");
+        insert_media_into_project(
+            &mut project,
+            &folder.join("clip.mp4"),
+            RationalTime::from_integer(2),
+            true,
+        )?;
+        let path = folder.join("keys.prism");
+        prism_persistence::save_atomic(&project, &path)?;
+        let ui = PrismStudio::new()?;
+        apply_project_summary(&ui, &project, &path);
+        let runtime = Rc::new(NativeExportRuntime::new(Some(project), Some(path)));
+        bind_editor_callbacks(&ui, &runtime);
+        let window = TestWindow::new(&ui, &runtime)?;
+        ui.set_active_workspace("EDIT".into());
+        ui.set_keyboard_preset("Premiere".into());
+        ui.set_inspector_open(true);
+        ui.set_inspector_tab("Shortcuts".into());
+        ui.set_shortcut_query("undo".into());
+        refresh_shortcuts(&ui);
+        window.draw("APP_KEYS")?;
+        let change = window
+            .named("Change the keys for Undo")
+            .ok_or("no Change button")?;
+        window.click(change)?;
+        window.key(Key::U, Modifiers::COMMAND)?;
+        assert_eq!(keys_of(&ui, "Undo"), "Ctrl/Cmd+u", "{}", ui.get_feedback());
+        assert_eq!(
+            crate::edit_shortcuts::menu_keys(true, "edit.undo").as_deref(),
+            Some("Ctrl/⌘ U")
+        );
+
+        // An edit, then the Export workspace: Ctrl/⌘ Z leaves it, Ctrl/⌘ U
+        // undoes it.
+        runtime.handle("timeline.add_title", &ui)?;
+        let depth = runtime.undo.borrow().len();
+        ui.set_inspector_open(false);
+        ui.set_active_workspace("EXPORT".into());
+        window.draw("APP_KEYS_EXPORT")?;
+        window.key(Key::Z, Modifiers::COMMAND)?;
+        assert_eq!(runtime.undo.borrow().len(), depth, "Ctrl/⌘ Z is free now");
+        window.key(Key::U, Modifiers::COMMAND)?;
+        assert_eq!(
+            runtime.undo.borrow().len(),
+            depth - 1,
+            "{}",
+            ui.get_feedback()
+        );
+        // Save keeps its keys and works there too.
+        ui.set_feedback("".into());
+        window.key(Key::S, Modifiers::COMMAND)?;
+        assert_eq!(ui.get_feedback().as_str(), "Project saved");
+
+        ui.invoke_command_invoked("keyboard.reset".into());
+        assert_eq!(
+            crate::edit_shortcuts::menu_keys(true, "edit.undo").as_deref(),
+            Some("Ctrl/⌘ Z")
+        );
+        let _ = std::fs::remove_dir_all(&folder);
+        Ok(())
+    }
 }

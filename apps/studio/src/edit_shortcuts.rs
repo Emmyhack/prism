@@ -19,6 +19,17 @@ pub(crate) struct Binding {
     pub default: (&'static str, bool, bool),
     /// Whether the keys in use are a custom change.
     pub custom: bool,
+    /// Where it works (#727).
+    pub reach: Reach,
+}
+
+/// Where a binding works (#727).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) enum Reach {
+    /// Only in the workspaces with the timeline (Edit and Colour).
+    Timeline,
+    /// In every workspace, like Save and Undo.
+    Everywhere,
 }
 
 impl Binding {
@@ -82,7 +93,14 @@ fn binding(
         target,
         default: (key, primary, shift),
         custom: false,
+        reach: Reach::Timeline,
     }
+}
+
+/// `binding`, made to work in every workspace (#727).
+const fn everywhere(mut binding: Binding) -> Binding {
+    binding.reach = Reach::Everywhere;
+    binding
 }
 /// The layout's own bindings, before custom changes.
 #[allow(clippy::too_many_lines)]
@@ -449,54 +467,70 @@ pub(crate) fn default_bindings(premiere: bool) -> Vec<Binding> {
             C("timeline.paste_insert"),
             "Insert at the playhead; shift unlocked tracks",
         ),
-        binding(
+        everywhere(binding(
             "z",
             true,
             false,
             "Undo",
             C("edit.undo"),
             "Undo one saved edit",
-        ),
-        binding(
+        )),
+        everywhere(binding(
             "z",
             true,
             true,
             "Redo",
             C("edit.redo"),
             "Redo one saved edit",
-        ),
-        binding(
+        )),
+        everywhere(binding(
             "s",
             true,
             false,
             "Save",
             C("project.save"),
             "Save the active project",
-        ),
-        binding(
+        )),
+        everywhere(binding(
             "s",
             true,
             true,
             "Save As",
             C("project.save_as"),
             "Continue editing a separate copy",
-        ),
-        binding(
+        )),
+        everywhere(binding(
+            "n",
+            true,
+            false,
+            "New project",
+            C("project.new"),
+            "Start a new project",
+        )),
+        everywhere(binding(
             "o",
             true,
             false,
             "Open project",
             C("project.open"),
             "Open a Prism project",
-        ),
-        binding(
+        )),
+        everywhere(binding(
             "i",
             true,
             false,
             "Import media",
             C("project.import_media"),
             "Choose source files",
-        ),
+        )),
+        everywhere(binding(
+            ",",
+            true,
+            false,
+            "Preferences",
+            C("edit.preferences"),
+            "Open Edit › Preferences",
+        )),
         binding(
             "=",
             false,
@@ -811,6 +845,18 @@ pub(crate) fn resolve(
     alt: bool,
     premiere: bool,
 ) -> Option<Target> {
+    resolve_where(key, (primary, shift, alt), premiere, true)
+}
+
+/// What `key` with `(primary, shift, alt)` does: in a workspace with the
+/// timeline (`editing`) any binding, elsewhere only the application ones
+/// (#727).
+pub(crate) fn resolve_where(
+    key: &str,
+    (primary, shift, alt): (bool, bool, bool),
+    premiere: bool,
+    editing: bool,
+) -> Option<Target> {
     if alt {
         return None;
     }
@@ -818,15 +864,89 @@ pub(crate) fn resolve(
         .into_iter()
         .find(|row| {
             !row.key.is_empty()
+                && (editing || row.reach == Reach::Everywhere)
                 && row.key.eq_ignore_ascii_case(key)
                 && row.primary == primary
                 && row.shift == shift
         })
         .map(|row| row.target)
 }
+
+/// The keys of `command` as menus show them, such as `Ctrl/⌘ Shift S`:
+/// `None` when the table has no binding for it, empty when its keys were
+/// cleared (#727).
+pub(crate) fn menu_keys(premiere: bool, command: &str) -> Option<String> {
+    let row = bindings(premiere)
+        .into_iter()
+        .find(|row| matches!(row.target, Target::Command(id) if id == command))?;
+    if row.key.is_empty() {
+        return Some(String::new());
+    }
+    let mut parts = Vec::new();
+    if row.primary {
+        parts.push("Ctrl/⌘".to_owned());
+    }
+    if row.shift {
+        parts.push("Shift".to_owned());
+    }
+    let mut key = row.key.to_owned();
+    if key.chars().count() == 1 {
+        key = key.to_uppercase();
+    }
+    parts.push(key);
+    Some(parts.join(" "))
+}
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn application_keys_work_everywhere_and_menus_show_the_table() {
+        for premiere in [false, true] {
+            // Save, Undo, New and Preferences work in any workspace...
+            for (key, shift, command) in [
+                ("s", false, "project.save"),
+                ("z", true, "edit.redo"),
+                ("n", false, "project.new"),
+                (",", false, "edit.preferences"),
+            ] {
+                assert_eq!(
+                    resolve_where(key, (true, shift, false), premiere, false),
+                    Some(Target::Command(command))
+                );
+            }
+            // ...while editing keys need the timeline.
+            assert_eq!(
+                resolve_where("k", (true, false, false), premiere, false),
+                None
+            );
+            assert_eq!(
+                resolve_where("k", (true, false, false), premiere, true),
+                Some(Target::Command("timeline.add_edit"))
+            );
+            assert_eq!(
+                menu_keys(premiere, "project.save_as").as_deref(),
+                Some("Ctrl/⌘ Shift S")
+            );
+            assert_eq!(
+                menu_keys(premiere, "edit.preferences").as_deref(),
+                Some("Ctrl/⌘ ,")
+            );
+            assert_eq!(menu_keys(premiere, "no.such.command"), None);
+        }
+        // Each layout's keys name one binding each.
+        for premiere in [false, true] {
+            let rows = default_bindings(premiere);
+            for (index, row) in rows.iter().enumerate() {
+                assert!(
+                    !rows[index + 1..]
+                        .iter()
+                        .any(|other| other.default_keys() == row.default_keys()),
+                    "{} shares its keys",
+                    row.name
+                );
+            }
+        }
+    }
     #[test]
     fn shift_arrows_go_to_edits_on_any_track() {
         for premiere in [false, true] {
