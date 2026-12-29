@@ -21,6 +21,8 @@ pub(super) struct NativeExportRuntime {
     pub(super) project_path: RefCell<Option<PathBuf>>,
     pub(super) project_panel: RefCell<ProjectPanelLayout>,
     pub(super) active_media_bin: RefCell<Option<String>>,
+    /// A Project item to scroll into view once, after Reveal in Project.
+    pub(super) reveal_media: std::cell::Cell<Option<i32>>,
     pub(super) media_browser: RefCell<super::media_browser::MediaBrowser>,
     pub(super) controller: RefCell<ExportController>,
     pub(super) worker: RefCell<Option<ExportWorker>>,
@@ -199,6 +201,7 @@ impl NativeExportRuntime {
             project_path: RefCell::new(project_path),
             project_panel: RefCell::new(ProjectPanelLayout::default()),
             active_media_bin: RefCell::new(None),
+            reveal_media: std::cell::Cell::new(None),
             media_browser: RefCell::new(super::media_browser::MediaBrowser::new()),
             controller: RefCell::new(ExportController::new()),
             worker: RefCell::new(None),
@@ -961,6 +964,9 @@ impl NativeExportRuntime {
                 Ok(())
             }
             command if command.starts_with("marker.") => self.marker_command(command, ui),
+            "clip.reveal_project" | "clip.reveal_file" | "media.reveal_file" => {
+                self.reveal_command(command, ui)
+            }
             "media.analyse" | "media.find_similar" | "media.clear_similar" => {
                 self.insight_command(command, ui)
             }

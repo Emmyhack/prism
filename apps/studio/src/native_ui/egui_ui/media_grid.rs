@@ -87,6 +87,7 @@ impl Studio {
     ) {
         if project {
             self.probe.borrow_mut().media_rows.push(rect);
+            self.scroll_to_revealed(response, card.index);
         }
         let selected = self.ui.get_selected_media_index() == card.index;
         super::widgets::describe_row(response, selected, &card.name);
@@ -172,6 +173,14 @@ impl Studio {
         self.media_menu(response, card);
     }
 
+    /// Scrolls a Project item into view once after Reveal in Project (#686).
+    pub(super) fn scroll_to_revealed(&self, response: &Response, index: i32) {
+        if self.runtime.reveal_media.get() == Some(index) {
+            response.scroll_to_me(Some(egui::Align::Center));
+            self.runtime.reveal_media.set(None);
+        }
+    }
+
     /// The media right-click menu, as the old `MediaMenu`.
     pub(super) fn media_menu(&self, response: &egui::Response, card: &MediaCard) {
         response.context_menu(|ui| {
@@ -194,6 +203,12 @@ impl Studio {
             item(ui, "Append to Sequence", !card.offline, "source.append");
             ui.separator();
             item(ui, "Find in Timeline", card.uses > 0, "media.find_timeline");
+            item(
+                ui,
+                crate::native_ui::reveal_ui::reveal_label(),
+                !card.offline,
+                "media.reveal_file",
+            );
             item(ui, "Relink Media…", true, "media.relink_source");
             self.move_to_bin_menu(ui, card.index);
             self.media_label_menu(ui, card);

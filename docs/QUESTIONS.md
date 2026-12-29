@@ -6479,3 +6479,31 @@ toggle and language. How should the palette reach every command?
     repeat check is removed);
   - shows Add Video Track with no project open, where clicking it and
     pressing Return runs nothing and leave the palette open.
+
+## Reveal in Project and Finder (#686)
+
+**Question.** Premiere's clip right-click menu has Reveal in Project and
+Reveal in Finder (Explorer on Windows), and Project items have Reveal in
+Finder. Prism had neither, so finding a clip's source meant searching the
+Project panel by hand. How should they work?
+
+**Answer (the recommended design, chosen 2026-12-29).**
+- **Reveal in Project** is on the clip's right-click menu and the Clip
+  menu. It brings the Project panel forward with the clip's source
+  selected and scrolled into view, and opens the bin that holds it. The
+  search and the used/unused/offline filter are cleared only when they
+  would hide the item.
+- **Reveal in Finder** is named for each system: Reveal in Explorer on
+  Windows, Show in File Manager on Linux. It is on the clip's right-click
+  menu, the Clip menu and the Project item's right-click menu. It opens the
+  file manager with the media file selected (`open -R`, `explorer
+  /select,`; on Linux, the file's folder).
+- Offline media is refused with "relink it first". Nested sequences and
+  adjustment layers are made in Prism and have no file; they say so.
+- Both are in Commands, as every menu item is (#680).
+- **Tests.** A Studio test puts two sources on the timeline, one in a bin
+  and hidden by a search. Reveal in Project on its clip opens the bin,
+  clears the search, selects the source, brings the Project panel forward
+  and marks it to scroll into view. Reveal in Finder from the clip and from
+  the Project item shows that file (tests record the file instead of
+  opening a window), and an offline file is refused.

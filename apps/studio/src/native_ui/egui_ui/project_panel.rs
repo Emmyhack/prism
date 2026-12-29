@@ -570,6 +570,7 @@ impl Studio {
             &card.name,
         );
         self.probe.borrow_mut().media_rows.push(rect);
+        self.scroll_to_revealed(&response, card.index);
         let painter = ui.painter().clone();
         painter.rect_filled(
             Rect::from_min_size(rect.min + vec2(8.0, 9.0), vec2(10.0, 10.0)),

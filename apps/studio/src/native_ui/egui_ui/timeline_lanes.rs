@@ -984,6 +984,12 @@ impl Studio {
             item(ui, "Slip into Sync", "clip.slip_into_sync");
         }
         ui.separator();
+        item(ui, "Reveal in Project", "clip.reveal_project");
+        item(
+            ui,
+            crate::native_ui::reveal_ui::reveal_label(),
+            "clip.reveal_file",
+        );
         for (label, command) in [
             (en("Match Frame"), "source.match_frame"),
             (en("Move Clip to Track Above"), "timeline.clip_track_up"),

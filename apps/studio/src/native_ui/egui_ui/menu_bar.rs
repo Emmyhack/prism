@@ -245,6 +245,12 @@ impl Studio {
         let av = self.ui.get_can_edit_av();
         vec![
             item("Match Frame", clip, C("source.match_frame")),
+            item("Reveal in Project", clip, C("clip.reveal_project")),
+            item(
+                crate::native_ui::reveal_ui::reveal_label(),
+                clip,
+                C("clip.reveal_file"),
+            ),
             item(
                 "Move Clip to Track Above",
                 clip,
