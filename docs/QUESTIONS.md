@@ -6980,3 +6980,38 @@ keyframe display.
   heights and back. In `rubber_band_tests`, Show Keyframes lists the
   picture's transform and the sound's volume, and in a real window a
   rotation band is dragged to 180° and then Ctrl/⌘-clicked to key it.
+
+## Source transcripts (#718)
+
+The recommended design, chosen 2026-12-29.
+
+- **Transcribe** on a Project item's right-click menu (and "Transcribe
+  source" in the command palette) recognises that one file's speech on
+  this computer. It uses whisper.cpp with the chosen model, language and
+  translation setting, as Transcribe does for a sequence. The file's
+  first sound stream is read directly; nothing is sent anywhere. Choosing
+  it again while one is running cancels it.
+- **The transcript is kept with the media**, timed in the file's own
+  time, with each recognised word's timing. It is kept as one undoable
+  step ("Transcribe source") and saved in `media_transcript` and
+  `media_transcript_word` (schema v75). v74 files open with none.
+  Removing unused media removes its transcript. A file without speech
+  keeps its old transcript and says "No speech was found in …".
+- **Text › Source** shows the words of the clip in the Source monitor:
+  - A click marks that word as the source In and Out and shows it in the
+    Source monitor.
+  - Shift+click extends the marks from the first word clicked.
+  - **Insert** and **Overwrite** edit exactly the marked words into the
+    sequence at the playhead, through the usual source edits, so track
+    targets and three-point rules apply.
+  - Without a transcript, **Transcribe Source** makes one.
+- **Tests.** The `prism-export` transcription test: a picture-only file
+  gives no captions without calling whisper, and spoken words after a
+  second of silence are recognised locally, starting about 1 s into the
+  file, with word timing. Persistence: the transcript round-trips, saving
+  again replaces it, it migrates from v74, and out-of-order captions are
+  refused. `source_transcripts_tests`: the Source view offers Transcribe
+  Source, a finished transcription is kept and saved in one step, and
+  silence and errors are reported. In a real window, a click and a
+  Shift+click mark 2.5 s to 3.9 s, and Insert puts exactly that at the
+  playhead.

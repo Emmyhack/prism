@@ -79,6 +79,12 @@ pub(in crate::native_ui) struct LayoutProbe {
     pub(in crate::native_ui) show_matte: Option<Rect>,
     #[cfg(test)]
     pub(in crate::native_ui) title_roll: Option<Rect>,
+    /// The Text panel Source view's words, in order.
+    #[cfg(test)]
+    pub(in crate::native_ui) source_words: Vec<Rect>,
+    /// The Source view's Transcribe Source button.
+    #[cfg(test)]
+    pub(in crate::native_ui) transcribe_source: Option<Rect>,
     /// The Scale row's Key button in a title's Keyframes section.
     #[cfg(test)]
     pub(in crate::native_ui) title_scale_key: Option<Rect>,

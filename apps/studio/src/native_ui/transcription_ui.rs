@@ -7,19 +7,39 @@
 
 use super::{NativeExportRuntime, PrismStudio, media_tool};
 use crate::native_ui::active_sequence::ActiveSequence as _;
-use prism_core::{ProjectId, SequenceId};
+use prism_core::{MediaAssetId, ProjectId, SequenceId};
 use prism_export::{ExportCancellation, ExportError, SequenceTranscriber};
 use prism_media::WhisperTranscriber;
 use prism_project::Caption;
 use std::path::{Path, PathBuf};
 use std::sync::mpsc;
 
+/// What a transcription is for.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(super) enum TranscriptTarget {
+    /// A sequence's mix, whose captions it replaces.
+    Sequence(SequenceId),
+    /// One source file, whose transcript it replaces (#718).
+    Media(MediaAssetId),
+}
+
+/// The worker's part of a transcription: recognising what it is for.
+type Work = Box<
+    dyn FnOnce(
+            &SequenceTranscriber,
+            &str,
+            &Path,
+            &ExportCancellation,
+        ) -> Result<Vec<Caption>, ExportError>
+        + Send,
+>;
+
 /// A transcription running on a worker thread.
 pub(super) struct TranscriptionJob {
     receiver: mpsc::Receiver<Result<Vec<Caption>, ExportError>>,
     cancellation: ExportCancellation,
     project: ProjectId,
-    sequence: SequenceId,
+    pub(super) target: TranscriptTarget,
     /// Whether the captions come back translated into English.
     translated: bool,
 }
@@ -33,13 +53,28 @@ impl TranscriptionJob {
         sequence: SequenceId,
         translated: bool,
     ) -> Self {
+        Self::finished_for(
+            result,
+            project,
+            TranscriptTarget::Sequence(sequence),
+            translated,
+        )
+    }
+
+    /// A finished job for `target`, for tests.
+    pub(super) fn finished_for(
+        result: Result<Vec<Caption>, ExportError>,
+        project: ProjectId,
+        target: TranscriptTarget,
+        translated: bool,
+    ) -> Self {
         let (sender, receiver) = mpsc::channel();
         let _ = sender.send(result);
         Self {
             receiver,
             cancellation: ExportCancellation::new(),
             project,
-            sequence,
+            target,
             translated,
         }
     }
@@ -191,6 +226,19 @@ impl NativeExportRuntime {
                 }
                 self.start_transcription(ui)
             }
+            "media.transcribe" => {
+                if self.transcription.borrow_mut().take().is_some() {
+                    ui.set_feedback("Transcription cancelled".into());
+                    return Ok(());
+                }
+                if self.speech_model.borrow().is_none() {
+                    let Some(path) = choose_model() else {
+                        return Ok(());
+                    };
+                    self.set_speech_model(ui, &path)?;
+                }
+                self.start_media_transcription(ui)
+            }
             "caption.translate_english" => {
                 let translate = !self.speech_translate.get();
                 self.speech_translate.set(translate);
@@ -259,7 +307,9 @@ impl NativeExportRuntime {
         Ok(())
     }
 
-    fn start_transcription(&self, ui: &PrismStudio) -> Result<(), String> {
+    /// The chosen model, language and translation, refused when the model
+    /// cannot do what is asked.
+    pub(super) fn speech_settings(&self) -> Result<(PathBuf, String, bool), String> {
         let model = self
             .speech_model
             .borrow()
@@ -284,14 +334,22 @@ impl NativeExportRuntime {
                 language_name(&language).unwrap_or("that language")
             ));
         }
-        let (project, sequence) = {
-            let project = self.project.borrow();
-            let project = project.as_ref().ok_or("Open a project first")?;
-            let sequence = *project
-                .active_sequence_key()
-                .ok_or("Import media to create a sequence first")?;
-            (project.clone(), sequence)
-        };
+        Ok((model, language, translated))
+    }
+
+    /// Starts `work` on a worker thread for `target`.
+    pub(super) fn spawn_transcription(
+        &self,
+        target: TranscriptTarget,
+        work: Work,
+    ) -> Result<bool, String> {
+        let (model, language, translated) = self.speech_settings()?;
+        let project_id = self
+            .project
+            .borrow()
+            .as_ref()
+            .map(|project| project.id)
+            .ok_or("Open a project first")?;
         let cancellation = ExportCancellation::new();
         let worker_cancellation = cancellation.clone();
         let (sender, receiver) = mpsc::channel();
@@ -300,7 +358,7 @@ impl NativeExportRuntime {
             media_tool("ffprobe"),
             WhisperTranscriber::new(whisper_executable(), model).translating(translated),
         );
-        let work = std::env::temp_dir().join(format!(
+        let folder = std::env::temp_dir().join(format!(
             "prism-transcribe-{}-{}",
             std::process::id(),
             prism_core::CaptionId::new().as_uuid()
@@ -308,34 +366,38 @@ impl NativeExportRuntime {
         std::thread::Builder::new()
             .name("prism-transcribe".to_owned())
             .spawn(move || {
-                let result = std::fs::create_dir_all(&work)
+                let result = std::fs::create_dir_all(&folder)
                     .map_err(ExportError::from)
-                    .and_then(|()| {
-                        transcriber.transcribe(
-                            &project,
-                            sequence,
-                            &language,
-                            &work,
-                            &worker_cancellation,
-                        )
-                    });
-                let _ = std::fs::remove_dir_all(&work);
+                    .and_then(|()| work(&transcriber, &language, &folder, &worker_cancellation));
+                let _ = std::fs::remove_dir_all(&folder);
                 let _ = sender.send(result);
             })
             .map_err(|error| error.to_string())?;
-        let project_id = self
-            .project
-            .borrow()
-            .as_ref()
-            .map(|project| project.id)
-            .ok_or("Open a project first")?;
         *self.transcription.borrow_mut() = Some(TranscriptionJob {
             receiver,
             cancellation,
             project: project_id,
-            sequence,
+            target,
             translated,
         });
+        Ok(translated)
+    }
+
+    fn start_transcription(&self, ui: &PrismStudio) -> Result<(), String> {
+        let (project, sequence) = {
+            let project = self.project.borrow();
+            let project = project.as_ref().ok_or("Open a project first")?;
+            let sequence = *project
+                .active_sequence_key()
+                .ok_or("Import media to create a sequence first")?;
+            (project.clone(), sequence)
+        };
+        let translated = self.spawn_transcription(
+            TranscriptTarget::Sequence(sequence),
+            Box::new(move |transcriber, language, work, cancellation| {
+                transcriber.transcribe(&project, sequence, language, work, cancellation)
+            }),
+        )?;
         ui.set_feedback(
             if translated {
                 "Transcribing and translating the sequence on this computer…"
@@ -362,8 +424,18 @@ impl NativeExportRuntime {
         let Some(job) = self.transcription.borrow_mut().take() else {
             return;
         };
+        let sequence = match job.target {
+            TranscriptTarget::Sequence(sequence) => sequence,
+            TranscriptTarget::Media(media_id) => {
+                let outcome = self.finish_media_transcript(ui, job.project, media_id, result);
+                if let Err(message) = outcome {
+                    ui.set_feedback(message.into());
+                }
+                return;
+            }
+        };
         let same_project = self.project.borrow().as_ref().is_some_and(|project| {
-            project.id == job.project && project.sequences.contains_key(&job.sequence)
+            project.id == job.project && project.sequences.contains_key(&sequence)
         });
         let outcome = match result {
             Err(ExportError::Cancelled) => return,
@@ -377,18 +449,14 @@ impl NativeExportRuntime {
             }
             Ok(captions) if job.translated => self.replace_captions(
                 ui,
-                job.sequence,
+                sequence,
                 captions,
                 "Translate sequence into English",
                 "Translated into English:",
             ),
-            Ok(captions) => self.replace_captions(
-                ui,
-                job.sequence,
-                captions,
-                "Transcribe sequence",
-                "Transcribed",
-            ),
+            Ok(captions) => {
+                self.replace_captions(ui, sequence, captions, "Transcribe sequence", "Transcribed")
+            }
         };
         if let Err(message) = outcome {
             ui.set_feedback(message.into());

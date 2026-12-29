@@ -83,6 +83,7 @@ mod scope_view;
 pub(super) mod shared_media;
 mod sound;
 mod source_comparison;
+mod source_transcript_view;
 mod source_view;
 #[cfg(test)]
 pub(super) mod test_window;
