@@ -1341,6 +1341,9 @@ mod replace_edit_tests;
 #[cfg(test)]
 mod reveal_tests;
 mod reveal_ui;
+mod rubber_band;
+#[cfg(test)]
+mod rubber_band_tests;
 mod runtime;
 mod runtime_edit;
 mod runtime_source;

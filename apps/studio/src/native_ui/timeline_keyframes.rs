@@ -70,7 +70,7 @@ pub(super) fn interpolation_id(interpolation: KeyframeInterpolation) -> &'static
 
 /// Converts a drag ratio to a frame on the sequence grid, excluding the clip end.
 #[allow(clippy::cast_precision_loss, clippy::cast_possible_truncation)]
-fn drag_time(
+pub(super) fn drag_time(
     duration: RationalTime,
     frame: RationalTime,
     ratio: f32,

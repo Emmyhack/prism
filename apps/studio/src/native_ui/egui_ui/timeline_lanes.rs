@@ -75,7 +75,7 @@ fn drag_origin(ui: &Ui, response: &Response) -> Option<Pos2> {
 
 /// How far a drag has gone from where it began, while dragging and on the
 /// frame it ends; `None` otherwise.
-fn drag_delta(ui: &Ui, response: &Response) -> Option<egui::Vec2> {
+pub(super) fn drag_delta(ui: &Ui, response: &Response) -> Option<egui::Vec2> {
     if !(response.dragged() || response.drag_stopped() || response.drag_started()) {
         return None;
     }
@@ -747,6 +747,13 @@ impl Studio {
         clip: &TimelineClipItem,
     ) {
         let property = self.ui.get_keyframe_property();
+        // Opacity and Volume are a rubber band (#698).
+        if let Some(band) = crate::native_ui::timeline_keyframes::parse_property_id(&property)
+            .filter(|property| crate::native_ui::rubber_band::is_band(*property))
+        {
+            self.rubber_band(ui, lanes, clip_rect, index, band);
+            return;
+        }
         let painter = ui.painter().with_clip_rect(lanes.intersect(clip_rect));
         let y = clip_rect.bottom() - 6.0;
         let keys: Vec<_> = clip
