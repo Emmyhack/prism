@@ -197,7 +197,7 @@ impl Studio {
 }
 
 /// (id, label, hint) of the browser tabs after the Project tab.
-pub(super) const BROWSER_TABS: [(&str, &str, &str); 12] = [
+pub(super) const BROWSER_TABS: [(&str, &str, &str); 13] = [
     (ident("Markers"), en("Markers"), en("Sequence markers")),
     (
         ident("Captions"),
@@ -220,6 +220,11 @@ pub(super) const BROWSER_TABS: [(&str, &str, &str); 12] = [
         en("File, video and audio details of the selected media"),
     ),
     (ident("Info"), en("Info"), en("Project details")),
+    (
+        ident("Shots"),
+        en("Shots"),
+        en("Every shot's graded frame: go shot to shot, match and copy grades"),
+    ),
     (
         ident("History"),
         en("History"),

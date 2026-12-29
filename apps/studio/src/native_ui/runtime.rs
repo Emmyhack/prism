@@ -168,6 +168,10 @@ pub(super) struct NativeExportRuntime {
     pub(super) speech_translate: Cell<bool>,
     /// Whether transcription labels who speaks (#720).
     pub(super) speech_speakers: Cell<bool>,
+    /// The Shots panel's pictures (#729).
+    pub(super) shot_pictures: RefCell<super::shots::ShotPictures>,
+    /// The grade Copy Grade took, for Paste Grade (#729).
+    pub(super) copied_grade: RefCell<Option<Vec<prism_project::VideoEffect>>>,
 }
 
 impl Drop for NativeExportRuntime {
@@ -340,6 +344,8 @@ impl NativeExportRuntime {
             })),
             speech_translate: Cell::new(outside_tests(false, remembered_translation)),
             speech_speakers: Cell::new(outside_tests(true, remembered_speakers)),
+            shot_pictures: RefCell::default(),
+            copied_grade: RefCell::new(None),
         }
     }
 
@@ -709,6 +715,7 @@ impl NativeExportRuntime {
             "graphics.template_name" | "graphics.template_location" => {
                 self.add_graphic_template(ui, command)
             }
+            command if command.starts_with("shots.") => self.shots_command(command, ui),
             command if command.starts_with("graphics.shape.") => {
                 self.add_shape_graphic(ui, &command["graphics.shape.".len()..])
             }

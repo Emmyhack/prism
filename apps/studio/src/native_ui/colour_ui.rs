@@ -65,6 +65,15 @@ pub(super) fn key_at(image: &egui::ColorImage, uv: egui::Pos2) -> Option<[f32; 3
     Some([(sector * 60.0).rem_euclid(360.0), saturation, lightness])
 }
 
+/// The names of the effect kinds the Colour panel's sections edit: with
+/// LUTs, what a grade is made of (#729).
+pub(super) fn grade_kind_names() -> Vec<&'static str> {
+    SECTIONS
+        .iter()
+        .filter_map(|(_, index)| VIDEO_EFFECTS.get(*index).map(VideoEffectKind::name))
+        .collect()
+}
+
 /// The effect kind section `name` edits.
 fn section_kind(name: &str) -> Option<VideoEffectKind> {
     SECTIONS

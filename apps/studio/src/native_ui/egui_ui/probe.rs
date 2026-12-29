@@ -79,6 +79,9 @@ pub(in crate::native_ui) struct LayoutProbe {
     pub(in crate::native_ui) show_matte: Option<Rect>,
     #[cfg(test)]
     pub(in crate::native_ui) title_roll: Option<Rect>,
+    /// The Shots panel's cards: each shot's clip index and where.
+    #[cfg(test)]
+    pub(in crate::native_ui) shot_cards: Vec<(i32, Rect)>,
     /// The chosen shape's Gradient On/Off button.
     #[cfg(test)]
     pub(in crate::native_ui) gradient_toggle: Option<Rect>,

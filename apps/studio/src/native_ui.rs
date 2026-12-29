@@ -1315,6 +1315,7 @@ mod transcript_edit;
 mod egui_state;
 pub(crate) mod caption_speakers;
 mod loudness_ui;
+pub(crate) mod shots;
 mod source_transcripts;
 mod toolkit_plain;
 mod track_layout;
@@ -1460,6 +1461,8 @@ mod program_gpu_tests;
 mod program_mask_tests;
 #[cfg(test)]
 mod program_titles_tests;
+#[cfg(test)]
+mod shots_tests;
 #[cfg(test)]
 mod source_transcripts_tests;
 #[cfg(test)]
