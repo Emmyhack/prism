@@ -4,6 +4,10 @@
 //! its out point), the incoming side (a ripple of its in point) or both (a
 //! roll), one or five frames at a time, each as one undoable edit. Play
 //! Around plays two seconds either side of the edit and returns to it.
+//!
+//! Multi-track trim (`docs/QUESTIONS.md`, "Multi-track trim (#704)"): the
+//! edit at the same time on every other targeted track is trimmed with it,
+//! a ripple moving later material once.
 
 use super::playback_resolution::PlaybackResolution;
 use super::preview::PreviewWorker;
@@ -51,6 +55,9 @@ pub(super) struct TrimFrame {
 /// The open Trim mode session.
 pub(super) struct TrimSession {
     pub(super) edit: EditPoint,
+    /// The edits at the same time on the other targeted tracks, trimmed
+    /// with `edit`.
+    pub(super) also: Vec<EditPoint>,
     pub(super) side: TrimSide,
     pub(super) frames: [TrimFrame; 2],
     workers: [PreviewWorker; 2],
@@ -166,6 +173,83 @@ pub(super) fn trim_commands(edit: &EditPoint, side: TrimSide, delta: RationalTim
     }]
 }
 
+/// The edits at `edit`'s time on the `targeted` tracks other than its own.
+pub(super) fn companion_edits(
+    sequence: &Sequence,
+    edit: &EditPoint,
+    targeted: &[TrackId],
+) -> Vec<EditPoint> {
+    targeted
+        .iter()
+        .filter(|track| **track != edit.track_id)
+        .filter_map(|track| {
+            track_edit_points(sequence, *track)
+                .into_iter()
+                .find(|point| point.time == edit.time)
+        })
+        .collect()
+}
+
+/// The engine edits that move `side` of every edit in `edits` by `delta`
+/// together: one roll per track, or one ripple of all their clips, which
+/// moves later material once. With `follows_links` the engine rolls linked
+/// partners itself, so an edit between partners of one already rolled is
+/// left to it.
+pub(super) fn multi_trim_commands(
+    project: &Project,
+    edits: &[EditPoint],
+    side: TrimSide,
+    delta: RationalTime,
+    follows_links: bool,
+) -> Vec<Command> {
+    let Some(first) = edits.first() else {
+        return Vec::new();
+    };
+    if edits.len() == 1 {
+        return trim_commands(first, side, delta);
+    }
+    let sequence_id = first.sequence_id;
+    match side {
+        TrimSide::Roll => {
+            let link = |clip: ClipId| project.link_of_clip(clip).map(|link| link.id);
+            let mut rolled: Vec<&EditPoint> = Vec::new();
+            for edit in edits {
+                let partner = |done: &&EditPoint| {
+                    link(edit.outgoing).is_some_and(|id| link(done.outgoing) == Some(id))
+                        && link(edit.incoming).is_some_and(|id| link(done.incoming) == Some(id))
+                };
+                if !(follows_links && rolled.iter().any(partner)) {
+                    rolled.push(edit);
+                }
+            }
+            rolled
+                .into_iter()
+                .flat_map(|edit| trim_commands(edit, side, delta))
+                .collect()
+        }
+        TrimSide::Out | TrimSide::In => vec![Command::RippleTrimClips {
+            sequence_id,
+            clips: edits
+                .iter()
+                .map(|edit| prism_commands::ClipRef {
+                    track_id: edit.track_id,
+                    clip_id: if side == TrimSide::Out {
+                        edit.outgoing
+                    } else {
+                        edit.incoming
+                    },
+                })
+                .collect(),
+            edge: if side == TrimSide::Out {
+                ClipEdge::End
+            } else {
+                ClipEdge::Start
+            },
+            delta,
+        }],
+    }
+}
+
 fn find_clip(sequence: &Sequence, track_id: TrackId, clip_id: ClipId) -> Option<&Clip> {
     sequence
         .tracks
@@ -243,15 +327,20 @@ impl NativeExportRuntime {
                             .flat_map(|track| track.clips.iter().map(move |_| track.id))
                             .nth(selected)
                     });
-            nearest_edit_point(sequence, selected_track, self.playhead.get())
+            let edit = nearest_edit_point(sequence, selected_track, self.playhead.get())
                 .or_else(|| nearest_edit_point(sequence, None, self.playhead.get()))
-                .ok_or("Trim mode needs two clips that touch on one track")?
+                .ok_or("Trim mode needs two clips that touch on one track")?;
+            let targeted = super::targeting::targeted_tracks(sequence, &ui.get_track_targets());
+            (edit, companion_edits(sequence, &edit, &targeted))
         };
+        let (edit, also) = edit;
         if self.playing.get() {
             self.stop_playback(ui);
         }
+        let tracks = also.len() + 1;
         *self.trim.borrow_mut() = Some(TrimSession {
             edit,
+            also,
             side: TrimSide::Roll,
             frames: [TrimFrame::default(), TrimFrame::default()],
             workers: [PreviewWorker::new(), PreviewWorker::new()],
@@ -260,9 +349,48 @@ impl NativeExportRuntime {
         self.seek_time(ui, edit.time);
         self.refresh_trim_frames();
         ui.set_feedback(
-            "Trim mode · choose Out, Roll or In, then Ctrl/⌘ ← or → trims a frame".into(),
+            if tracks > 1 {
+                format!(
+                    "Trim mode on {tracks} tracks · choose Out, Roll or In, then Ctrl/⌘ ← or → trims a frame"
+                )
+            } else {
+                "Trim mode · choose Out, Roll or In, then Ctrl/⌘ ← or → trims a frame".to_owned()
+            }
+            .into(),
         );
         Ok(())
+    }
+
+    /// The tracks Trim mode trims, as "V1 · A1", when more than one.
+    pub(super) fn trim_tracks(&self) -> Option<String> {
+        let trim = self.trim.borrow();
+        let session = trim.as_ref()?;
+        if session.also.is_empty() {
+            return None;
+        }
+        let project = self.project.borrow();
+        let sequence = project.as_ref()?.active_sequence()?;
+        let names = super::track_layout::placements(&sequence.tracks);
+        let name = |track: TrackId| {
+            sequence
+                .tracks
+                .iter()
+                .position(|candidate| candidate.id == track)
+                .and_then(|index| names.get(index))
+                .map(|placement| (placement.row, placement.name.clone()))
+        };
+        let mut tracks: Vec<_> = std::iter::once(&session.edit)
+            .chain(&session.also)
+            .filter_map(|edit| name(edit.track_id))
+            .collect();
+        tracks.sort();
+        Some(
+            tracks
+                .into_iter()
+                .map(|(_, name)| name)
+                .collect::<Vec<_>>()
+                .join(" · "),
+        )
     }
 
     pub(super) fn exit_trim_mode(&self, ui: &PrismStudio) {
@@ -271,18 +399,36 @@ impl NativeExportRuntime {
         }
     }
 
+    /// The session's edits and side, and the engine edits that trim them
+    /// by `delta`.
+    fn session_trim(
+        &self,
+        ui: &PrismStudio,
+        delta: impl FnOnce(&EditPoint) -> Result<RationalTime, String>,
+    ) -> Result<(TrimSide, Vec<Command>), String> {
+        let trim = self.trim.borrow();
+        let session = trim.as_ref().ok_or_else(not_trimming)?;
+        let delta = delta(&session.edit)?;
+        let project = self.project.borrow();
+        let project = project.as_ref().ok_or("Open a project first")?;
+        let edits: Vec<EditPoint> = std::iter::once(session.edit)
+            .chain(session.also.iter().copied())
+            .collect();
+        let follows_links = ui.get_linked_selection() && !ui.get_select_single_clip();
+        Ok((
+            session.side,
+            multi_trim_commands(project, &edits, session.side, delta, follows_links),
+        ))
+    }
+
     fn trim_by(&self, ui: &PrismStudio, delta: RationalTime) -> Result<(), String> {
-        let (edit, side) = {
-            let trim = self.trim.borrow();
-            let session = trim.as_ref().ok_or_else(not_trimming)?;
-            (session.edit, session.side)
-        };
+        let (side, commands) = self.session_trim(ui, |_| Ok(delta))?;
         let label = match side {
             TrimSide::Out => "Ripple trim out point",
             TrimSide::Roll => "Roll edit",
             TrimSide::In => "Ripple trim in point",
         };
-        self.commit_commands(ui, trim_commands(&edit, side, delta), label)?;
+        self.commit_commands(ui, commands, label)?;
         self.sync_trim_edit();
         self.refresh_trim_frames();
         if let Some(time) = self.trim.borrow().as_ref().map(|session| session.edit.time) {
@@ -294,25 +440,22 @@ impl NativeExportRuntime {
     /// Extend Edit (#692) in Trim mode: moves the open edit to the playhead
     /// with the session's side. `None` outside Trim mode.
     pub(super) fn extend_trim_edit(&self, ui: &PrismStudio) -> Option<Result<(), String>> {
-        let (edit, side) = {
-            let trim = self.trim.borrow();
-            let session = trim.as_ref()?;
-            (session.edit, session.side)
-        };
-        let delta = match self.playhead.get().checked_sub(edit.time) {
+        self.trim.borrow().as_ref()?;
+        let playhead = self.playhead.get();
+        let commands = match self.session_trim(ui, |edit| match playhead.checked_sub(edit.time) {
             Ok(delta) if delta == RationalTime::ZERO => {
-                return Some(Err("The edit is already at the playhead".to_owned()));
+                Err("The edit is already at the playhead".to_owned())
             }
-            Ok(delta) => delta,
-            Err(error) => return Some(Err(error.to_string())),
+            Ok(delta) => Ok(delta),
+            Err(error) => Err(error.to_string()),
+        }) {
+            Ok((_, commands)) => commands,
+            Err(error) => return Some(Err(error)),
         };
-        Some(
-            self.commit_commands(ui, trim_commands(&edit, side, delta), "Extend edit")
-                .map(|()| {
-                    self.sync_trim_edit();
-                    self.refresh_trim_frames();
-                }),
-        )
+        Some(self.commit_commands(ui, commands, "Extend edit").map(|()| {
+            self.sync_trim_edit();
+            self.refresh_trim_frames();
+        }))
     }
 
     fn step_edit(&self, ui: &PrismStudio, forward: bool) -> Result<(), String> {
@@ -324,14 +467,18 @@ impl NativeExportRuntime {
                 .ok_or("Open a sequence first")?;
             let trim = self.trim.borrow();
             let edit = trim.as_ref().ok_or_else(not_trimming)?.edit;
-            adjacent_edit_point(sequence, &edit, forward).ok_or(if forward {
+            let next = adjacent_edit_point(sequence, &edit, forward).ok_or(if forward {
                 "No later edit on this track"
             } else {
                 "No earlier edit on this track"
-            })?
+            })?;
+            let targeted = super::targeting::targeted_tracks(sequence, &ui.get_track_targets());
+            (next, companion_edits(sequence, &next, &targeted))
         };
+        let (next, also) = next;
         if let Some(session) = self.trim.borrow_mut().as_mut() {
             session.edit = next;
+            session.also = also;
             session.play_until = None;
         }
         self.seek_time(ui, next.time);
@@ -423,6 +570,13 @@ impl NativeExportRuntime {
             return false;
         };
         session.edit = edit;
+        // Companions follow their clips, and leave once apart from the edit.
+        session.also = session
+            .also
+            .iter()
+            .filter_map(|other| current_edit_point(sequence, other))
+            .filter(|other| other.time == edit.time)
+            .collect();
         true
     }
 

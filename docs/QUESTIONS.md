@@ -6784,3 +6784,35 @@ timeline track. How should Prism edit them?
   step each), deletes a clip keyframe; in a real window drags A1's lane
   from 0 dB to the middle without picking the clip under it, and
   Alt/Option-clicks a clip band's diamond away.
+
+## Multi-track trim (#704)
+
+**Question.** Trim mode trimmed one track's edit, with its linked
+partners. Avid and Premiere trim edits on several tracks at once, for
+example a picture cut and an unlinked music cut. Two separate ripple
+trims would move sync-locked material twice. How should Prism trim
+several tracks?
+
+**Answer (the recommended design, chosen 2026-12-29).**
+- **Which edits.** Entering Trim mode, or stepping to the next or
+  previous edit, also takes the edit at the same time on every other
+  targeted, unlocked track. Tracks with no edit there, and untargeted
+  tracks, are left alone. The two-up reads "Trimming V1 · A1" when more
+  than one track is trimmed.
+- **Ripple (Out or In)** is one engine edit, `RippleTrimClips`. It moves
+  the same edge of every clip (and of linked partners sharing it) by the
+  same amount, and moves later material once, from the earliest of the
+  clips' ends, on the edited tracks and the unlocked sync-locked ones.
+  It refuses clips whose lengths would change by different amounts.
+- **Roll** rolls each track. With Linked Selection on, the engine rolls
+  linked partners itself, so an edit between partners of one already
+  rolled is left to it.
+- Each trim (frame steps, Extend Edit) is one undoable step. After an
+  edit, companion edits follow their clips and drop out once they no
+  longer meet the main edit.
+- **Tests.** `ripple_tests.rs` shows one multi-clip ripple moves a
+  sync-locked clip once where two ripples move it twice, and that a
+  partner named twice is trimmed once. `multi_trim_tests.rs` ripples
+  V1 and A1's out points together (A2's later clip moves once, its
+  straddling clip stays), rolls both with Extend Edit, frame-steps both
+  in one step, and leaves untargeted tracks alone.

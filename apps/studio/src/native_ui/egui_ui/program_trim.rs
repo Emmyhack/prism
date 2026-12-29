@@ -4,7 +4,7 @@
 
 use super::widgets::Action;
 use super::{Studio, theme};
-use crate::i18n::{en, tr};
+use crate::i18n::{en, tr, tr_with};
 use crate::native_ui::trim_mode::TrimSide;
 use egui::{Align2, Rect, Sense, Stroke, StrokeKind, Ui, pos2, vec2};
 
@@ -120,6 +120,15 @@ impl Studio {
                     .into(),
                 );
             }
+        }
+        if let Some(tracks) = self.runtime.trim_tracks() {
+            painter.text(
+                pos2(well.center().x, well.top() + 10.0),
+                Align2::CENTER_CENTER,
+                tr_with("Trimming {}", &tracks),
+                egui::FontId::monospace(11.0),
+                theme::ACCENT_TEXT,
+            );
         }
         self.trim_controls(ui, bar, side);
     }

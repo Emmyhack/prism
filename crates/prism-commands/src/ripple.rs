@@ -69,34 +69,79 @@ pub(super) fn ripple_trim(
     edge: ClipEdge,
     delta: RationalTime,
 ) -> Result<Event, CommandError> {
+    ripple_trim_clips(project, sequence_id, &[(track_id, clip_id)], edge, delta)
+}
+
+/// Moves the same `edge` of several clips by `delta` together, as one
+/// ripple: later material shifts once by the change in their (equal)
+/// durations, from the earliest of their ends, on the edited tracks and the
+/// other unlocked sync-locked tracks. Each clip's linked partners that share
+/// the edge are trimmed with it. The first clip names the event.
+pub(super) fn ripple_trim_clips(
+    project: &mut Project,
+    sequence_id: SequenceId,
+    clips: &[(TrackId, ClipId)],
+    edge: ClipEdge,
+    delta: RationalTime,
+) -> Result<Event, CommandError> {
     if delta.is_zero() {
         return Err(CommandError::InvalidTime {
             field: "delta",
             constraint: "non-zero",
         });
     }
-    let clip = find_clip(project, sequence_id, track_id, clip_id)?;
-    let edit_point = clip_end(&clip)?;
-    let (_, new_duration) = edge_trim(&clip, edge, delta)?;
-    // Later material shifts by the change in the clip's timeline length.
-    let trimmed_clip = Clip {
-        source_duration: new_duration,
-        ..clip.clone()
+    let Some(&(_, first_id)) = clips.first() else {
+        return Err(CommandError::InvalidTime {
+            field: "clips",
+            constraint: "at least one clip",
+        });
     };
-    let shift = trimmed_clip
-        .timeline_duration()
-        .and_then(|length| length.checked_sub(clip.timeline_duration()?))
-        .map_err(|_| representable("source_duration"))?;
-    let mut trimmed = vec![(track_id, clip.clone())];
-    for (peer_track, peer) in linked_peers(project, sequence_id, clip_id) {
-        let shares_edge = match edge {
-            ClipEdge::Start => peer.timeline_start == clip.timeline_start,
-            ClipEdge::End => clip_end(&peer)? == edit_point,
+    let mut trimmed: Vec<(TrackId, Clip)> = Vec::new();
+    let mut shift: Option<RationalTime> = None;
+    let mut edit_point: Option<RationalTime> = None;
+    for &(track_id, clip_id) in clips {
+        let clip = find_clip(project, sequence_id, track_id, clip_id)?;
+        let end = clip_end(&clip)?;
+        let (_, new_duration) = edge_trim(&clip, edge, delta)?;
+        // Later material shifts by the change in the clip's timeline length.
+        let trimmed_clip = Clip {
+            source_duration: new_duration,
+            ..clip.clone()
         };
-        if shares_edge {
-            trimmed.push((peer_track, peer));
+        let change = trimmed_clip
+            .timeline_duration()
+            .and_then(|length| length.checked_sub(clip.timeline_duration()?))
+            .map_err(|_| representable("source_duration"))?;
+        if shift.is_some_and(|shift| shift != change) {
+            return Err(CommandError::InvalidTime {
+                field: "delta",
+                constraint: "must change every trimmed clip's length equally",
+            });
+        }
+        shift = Some(change);
+        edit_point = Some(edit_point.map_or(end, |point| point.min(end)));
+        let mut members = vec![(track_id, clip.clone())];
+        for (peer_track, peer) in linked_peers(project, sequence_id, clip_id) {
+            let shares_edge = match edge {
+                ClipEdge::Start => peer.timeline_start == clip.timeline_start,
+                ClipEdge::End => clip_end(&peer)? == end,
+            };
+            if shares_edge {
+                members.push((peer_track, peer));
+            }
+        }
+        for member in members {
+            if !trimmed.iter().any(|(_, known)| known.id == member.1.id) {
+                trimmed.push(member);
+            }
         }
     }
+    let (Some(shift), Some(edit_point)) = (shift, edit_point) else {
+        return Err(CommandError::InvalidTime {
+            field: "clips",
+            constraint: "at least one clip",
+        });
+    };
     let trimmed_ids: BTreeSet<ClipId> = trimmed.iter().map(|(_, clip)| clip.id).collect();
     {
         let sequence = project
@@ -137,7 +182,10 @@ pub(super) fn ripple_trim(
         )?;
     }
     ensure_no_overlaps(project, sequence_id)?;
-    Ok(Event::ClipRippleTrimmed { id: clip_id, shift })
+    Ok(Event::ClipRippleTrimmed {
+        id: first_id,
+        shift,
+    })
 }
 
 /// The tracks a ripple edit shifts: unlocked tracks that are either among

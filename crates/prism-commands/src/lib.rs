@@ -880,6 +880,20 @@ pub enum Command {
         /// Exact edge delta; positive moves the edge later.
         delta: RationalTime,
     },
+    /// Moves the same edge of several clips by an exact delta as one ripple
+    /// (multi-track trim): later material shifts once, from the earliest of
+    /// the clips' ends, by the change in their equal durations.
+    RippleTrimClips {
+        /// Owning sequence.
+        sequence_id: SequenceId,
+        /// Clips to trim, at least one; linked partners sharing the edge
+        /// follow.
+        clips: Vec<ClipRef>,
+        /// Edge to move.
+        edge: ClipEdge,
+        /// Exact edge delta; positive moves the edge later.
+        delta: RationalTime,
+    },
     /// Splits clips straddling `time` on unlocked tracks, ripples later
     /// material by the placement duration and places new clips at `time`.
     InsertEdit {
@@ -1676,6 +1690,18 @@ impl CommandEngine {
                 edge,
                 delta,
             } => ripple_trim(project, sequence_id, track_id, clip_id, edge, delta),
+            Command::RippleTrimClips {
+                sequence_id,
+                clips,
+                edge,
+                delta,
+            } => {
+                let clips: Vec<_> = clips
+                    .iter()
+                    .map(|clip| (clip.track_id, clip.clip_id))
+                    .collect();
+                ripple::ripple_trim_clips(project, sequence_id, &clips, edge, delta)
+            }
             Command::InsertEdit {
                 sequence_id,
                 time,
