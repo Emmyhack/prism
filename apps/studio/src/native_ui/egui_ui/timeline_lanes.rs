@@ -207,6 +207,9 @@ impl Studio {
             );
         }
         self.transitions(&painter, area, view, tracks);
+        if self.runtime.show_track_volume.get() && self.ui.get_active_tool() == "V" {
+            self.track_volume_lanes(ui, lanes, area, view, tracks);
+        }
         if self.ui.get_clip_count() == 0 {
             painter.text(
                 pos2(lanes.center().x, area.top() + 36.0),
@@ -747,11 +750,22 @@ impl Studio {
         clip: &TimelineClipItem,
     ) {
         let property = self.ui.get_keyframe_property();
-        // Opacity and Volume are a rubber band (#698).
+        // Opacity and Volume are a rubber band (#698); Volume steps aside
+        // while track volume lanes are shown (#700).
         if let Some(band) = crate::native_ui::timeline_keyframes::parse_property_id(&property)
             .filter(|property| crate::native_ui::rubber_band::is_band(*property))
+            .filter(|property| {
+                *property != prism_project::AnimatedProperty::AudioGain
+                    || !self.runtime.show_track_volume.get()
+            })
         {
-            self.rubber_band(ui, lanes, clip_rect, index, band);
+            self.rubber_band(
+                ui,
+                lanes,
+                super::rubber_band_ui::BandPlace::clip(clip_rect),
+                crate::native_ui::rubber_band::BandTarget::Clip(index),
+                band,
+            );
             return;
         }
         let painter = ui.painter().with_clip_rect(lanes.intersect(clip_rect));

@@ -6754,3 +6754,33 @@ How should Prism draw and edit it?
   a keyframe in time and value with the curve following, and in a real
   window drags the opacity line halfway down and Ctrl/⌘-clicks to add a
   keyframe at that level.
+
+## Track volume lane (#700)
+
+**Question.** Track fader automation could be recorded (Read, Touch,
+Latch, Write) and cleared, but a written point could not be edited: one
+bad move meant another pass. Premiere shows track keyframes on the
+timeline track. How should Prism edit them?
+
+**Answer (the recommended design, chosen 2026-12-29).**
+- **View › Show Track Volume** (off by default) draws each audio track's
+  volume automation as a line across its timeline lane in amber, at its
+  points' level, or its fader's when it has none, on the clip rubber
+  bands' scale (−40 to +15 dB, the bottom silence). With the Selection
+  tool it edits the way clip bands do (#698): drag the line (no points:
+  one point at the start, which holds; with points: the two either side
+  of where the drag began), Ctrl/⌘-click to add a point at the line's
+  value, drag a point in time and value.
+- **Alt/Option-click a point deletes it**, on track lanes and clip bands.
+- While shown, a selected audio clip's Volume shows as diamonds instead
+  of a band, so the two lines never overlap.
+- Each edit is one undoable step, written as one automation pass over
+  the whole curve (`WriteTrackGainAutomation`), so playback, export and
+  the mixer hear it exactly as recorded automation. New points ease
+  linearly; edited points keep their ease.
+- One rubber band implementation serves clips and tracks.
+- **Tests.** `rubber_band_tests.rs` shows a video track has no lane,
+  writes a holding point, adds, moves, re-values and deletes points (one
+  step each), deletes a clip keyframe; in a real window drags A1's lane
+  from 0 dB to the middle without picking the clip under it, and
+  Alt/Option-clicks a clip band's diamond away.
