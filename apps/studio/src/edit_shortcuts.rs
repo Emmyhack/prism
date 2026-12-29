@@ -178,6 +178,14 @@ pub(crate) fn default_bindings(premiere: bool) -> Vec<Binding> {
             "Open Trim mode at the edit nearest the playhead",
         ),
         binding(
+            "e",
+            false,
+            false,
+            "Extend Edit to Playhead",
+            C("timeline.extend_edit"),
+            "Move the selected clip's nearest edge, or the Trim mode edit, to the playhead",
+        ),
+        binding(
             "Left",
             true,
             false,

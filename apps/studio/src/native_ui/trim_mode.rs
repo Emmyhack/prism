@@ -291,6 +291,30 @@ impl NativeExportRuntime {
         Ok(())
     }
 
+    /// Extend Edit (#692) in Trim mode: moves the open edit to the playhead
+    /// with the session's side. `None` outside Trim mode.
+    pub(super) fn extend_trim_edit(&self, ui: &PrismStudio) -> Option<Result<(), String>> {
+        let (edit, side) = {
+            let trim = self.trim.borrow();
+            let session = trim.as_ref()?;
+            (session.edit, session.side)
+        };
+        let delta = match self.playhead.get().checked_sub(edit.time) {
+            Ok(delta) if delta == RationalTime::ZERO => {
+                return Some(Err("The edit is already at the playhead".to_owned()));
+            }
+            Ok(delta) => delta,
+            Err(error) => return Some(Err(error.to_string())),
+        };
+        Some(
+            self.commit_commands(ui, trim_commands(&edit, side, delta), "Extend edit")
+                .map(|()| {
+                    self.sync_trim_edit();
+                    self.refresh_trim_frames();
+                }),
+        )
+    }
+
     fn step_edit(&self, ui: &PrismStudio, forward: bool) -> Result<(), String> {
         let next = {
             let project = self.project.borrow();
