@@ -145,7 +145,21 @@ fn title_commands_reject_invalid_duplicate_and_missing_values()
         ),
         Err(CommandError::DuplicateId)
     );
-    let invalid = title(TitleId::new(), "   ", RationalTime::ZERO)?;
+    // A title without text is a shape graphic (#721): alone it has no
+    // shapes, so the project refuses it.
+    let blank = title(TitleId::new(), "   ", RationalTime::ZERO)?;
+    assert!(matches!(
+        CommandEngine::execute(
+            &mut project,
+            Command::AddTitle {
+                sequence_id,
+                title: blank
+            }
+        ),
+        Err(CommandError::Invariant(_))
+    ));
+    let mut invalid = title(TitleId::new(), "Title", RationalTime::ZERO)?;
+    invalid.font_size = 0.0;
     assert_eq!(
         CommandEngine::execute(
             &mut project,

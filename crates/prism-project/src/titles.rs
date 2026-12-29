@@ -83,11 +83,19 @@ pub struct Title {
 }
 
 impl Title {
-    /// Returns whether text, timing, typography, and colors are renderable.
+    /// Whether the title shows any text; a shape graphic shows none.
+    #[must_use]
+    pub fn has_text(&self) -> bool {
+        !self.text.trim().is_empty()
+    }
+
+    /// Returns whether timing, typography, and colors are renderable. The
+    /// text may be blank only in a shape graphic, which the project checks
+    /// against the title's style (`docs/QUESTIONS.md`, "Shape graphics,
+    /// polygons and gradients (#721)").
     #[must_use]
     pub fn is_valid(&self) -> bool {
-        !self.text.trim().is_empty()
-            && !self.font_family.trim().is_empty()
+        !self.font_family.trim().is_empty()
             && self.font_size.is_finite()
             && self.font_size > 0.0
             && self.start.is_non_negative()

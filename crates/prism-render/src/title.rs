@@ -308,6 +308,18 @@ fn movement(
     (motion, margin)
 }
 
+/// The middle of a title's shapes, in pixels, moved by `motion`.
+fn shapes_middle(style: &TitleStyle, (width, height): (f32, f32), motion: [f32; 2]) -> [f32; 2] {
+    let count = style.shapes.len().max(1) as f32;
+    let sum = style.shapes.iter().fold([0.0, 0.0], |sum, shape| {
+        [sum[0] + shape.center[0], sum[1] + shape.center[1]]
+    });
+    [
+        sum[0] / count * width + motion[0],
+        sum[1] / count * height + motion[1],
+    ]
+}
+
 /// Draws a title's shapes, background, shadow, stroke and fill onto
 /// `frame`, moved and revealed as `state` says; returns the centre of its
 /// text as drawn.
@@ -358,6 +370,11 @@ fn draw_title(
     };
     let (motion, margin) = movement(title, style, state, block, (width, height));
     crate::title_shapes::draw_shapes(frame, &style.shapes, motion);
+    // A shape graphic has no text (#721): only its shapes draw, and it
+    // grows and shrinks about their middle.
+    if !title.has_text() {
+        return Ok(shapes_middle(style, (width, height), motion));
+    }
     let mut remaining = crate::title_motion::visible_characters(&text, state.reveal);
     let pixel_count = frame
         .width

@@ -123,3 +123,86 @@ fn shapes_are_added_applied_shown_again_and_drawn() -> TestResult {
     std::fs::remove_file(&path).ok();
     Ok(())
 }
+
+/// A shape graphic (#721): Graphics › New Shape › Polygon adds a title
+/// with no text and a hexagon, in one step, listed as "Shape"; the
+/// Properties panel turns on a gradient for it; clearing a title's text is
+/// refused unless it has a shape.
+#[test]
+fn a_shape_graphic_is_added_and_given_a_gradient() -> TestResult {
+    let ui = PrismStudio::new()?;
+    let fixture = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
+        .join("../../fixtures/media/av-ntsc-48k.mp4");
+    let mut project = Project::new("Shape graphics");
+    insert_video_into_project(&mut project, &fixture, RationalTime::new(2, 1)?)?;
+    let path = std::env::temp_dir().join(format!(
+        "prism-shape-graphic-{}-{}.prism",
+        std::process::id(),
+        std::time::SystemTime::now()
+            .duration_since(std::time::UNIX_EPOCH)?
+            .as_nanos()
+    ));
+    prism_persistence::save_atomic(&project, &path)?;
+    apply_project_summary(&ui, &project, &path);
+    let runtime = Rc::new(NativeExportRuntime::new(Some(project), Some(path.clone())));
+    bind_editor_callbacks(&ui, &runtime);
+    let window = TestWindow::new(&ui, &runtime)?;
+    window.set_size(1440, 1800);
+    ui.set_monitor_height(1550.0);
+    ui.set_active_workspace("EDIT".into());
+    runtime.seek_time(&ui, RationalTime::ZERO);
+
+    let depth = runtime.undo.borrow().len();
+    ui.invoke_command_invoked("graphics.shape.polygon".into());
+    assert_eq!(
+        runtime.undo.borrow().len(),
+        depth + 1,
+        "{}",
+        ui.get_feedback()
+    );
+    let (title, style) = {
+        let project = runtime.project.borrow();
+        let project = project.as_ref().ok_or("no project")?;
+        let title = project
+            .active_sequence()
+            .and_then(|sequence| sequence.titles.first().cloned())
+            .ok_or("no title")?;
+        let style = project.title_style(title.id);
+        (title, style)
+    };
+    assert!(title.text.is_empty());
+    assert_eq!(style.shapes.len(), 1);
+    assert_eq!(
+        (style.shapes[0].kind, style.shapes[0].sides),
+        (TitleShapeKind::Polygon, 6)
+    );
+    assert_eq!(crate::native_ui::text_tools::graphic_label(&title), "Shape");
+    assert!(runtime.handle("graphics.shape.line", &ui).is_err());
+
+    // Its gradient is turned on from the Properties panel and applied.
+    ui.invoke_command_invoked("timeline.select_title".into());
+    window.draw("SHAPE_GRAPHIC")?;
+    let toggle = window
+        .probe()
+        .gradient_toggle
+        .ok_or("the Gradient row is not drawn")?;
+    window.click(toggle.center())?;
+    assert!(ui.title_style_draft().shapes[0].gradient.is_some());
+    ui.invoke_command_invoked("timeline.apply_title".into());
+    assert_eq!(
+        runtime.undo.borrow().len(),
+        depth + 2,
+        "{}",
+        ui.get_feedback()
+    );
+    assert!(first_style(&runtime)?.shapes[0].gradient.is_some());
+    window.draw("SHAPE_GRAPHIC")?;
+
+    // Without its shape, a title with no text is refused.
+    ui.set_title_style_draft(TitleStyle::DEFAULT);
+    ui.invoke_command_invoked("timeline.apply_title".into());
+    assert_eq!(runtime.undo.borrow().len(), depth + 2);
+    assert_eq!(ui.get_feedback().as_str(), "A title needs text or a shape");
+    std::fs::remove_file(&path).ok();
+    Ok(())
+}

@@ -246,7 +246,7 @@ impl NativeExportRuntime {
                     .unwrap_or(title.start);
                 TitleLayer {
                     index,
-                    label: title.text.lines().next().unwrap_or_default().to_owned(),
+                    label: graphic_label(title),
                     start: title.start.as_seconds_f64(),
                     end: end.as_seconds_f64(),
                     live: playhead >= title.start && playhead < end,
@@ -380,3 +380,13 @@ mod tests {
 #[cfg(test)]
 #[path = "title_text_tests.rs"]
 mod ui_tests;
+
+/// A title's name in lists: its first line, or "Shape" for a shape graphic
+/// with no text.
+pub(crate) fn graphic_label(title: &prism_project::Title) -> String {
+    if title.has_text() {
+        title.text.lines().next().unwrap_or_default().to_owned()
+    } else {
+        crate::i18n::tr("Shape").into_owned()
+    }
+}

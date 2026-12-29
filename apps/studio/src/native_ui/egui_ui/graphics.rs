@@ -4,6 +4,26 @@ use crate::native_ui::active_sequence::ActiveSequence as _;
 use egui::{Rect, Ui};
 
 impl Studio {
+    /// Graphics › New Shape: a graphic of one shape alone, no text (#721).
+    fn new_shape_menu(&self, ui: &mut Ui) {
+        ui.menu_button(tr("New Shape"), |ui| {
+            for (label, command) in [
+                (en("Rectangle"), "graphics.shape.rectangle"),
+                (en("Ellipse"), "graphics.shape.ellipse"),
+                (en("Polygon"), "graphics.shape.polygon"),
+            ] {
+                if ui.button(tr(label)).clicked() {
+                    self.ui.invoke_command_invoked(command.into());
+                    ui.close();
+                }
+            }
+        })
+        .response
+        .on_hover_text(tr(
+            "Add a graphic of one shape, without text, at the playhead",
+        ));
+    }
+
     pub(super) fn graphics_panel(&self, ui: &mut Ui, body: Rect) {
         let titles = self
             .runtime
@@ -48,6 +68,7 @@ impl Studio {
                         }
                     }
                 });
+                self.new_shape_menu(ui);
             });
             for (label, enabled, command) in [
                 (
@@ -82,7 +103,7 @@ impl Studio {
                         break;
                     };
                     let time = self.runtime.display_timecode(title.start);
-                    let text = title.text.lines().next().unwrap_or_default();
+                    let text = crate::native_ui::text_tools::graphic_label(title);
                     if ui
                         .add(
                             egui::Button::selectable(selected == index, format!("{time}  {text}"))

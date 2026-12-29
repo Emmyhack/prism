@@ -80,16 +80,20 @@ impl NativeExportRuntime {
         draft: &ProgramTitleDraft,
     ) -> Result<(), String> {
         let text = draft.text.trim();
-        if text.is_empty() {
-            return Err("Title text cannot be empty".to_owned());
-        }
-        let mut title = self
+        let (mut title, shapes) = self
             .project
             .borrow()
             .as_ref()
-            .and_then(|project| draft_title(project, draft))
-            .cloned()
+            .and_then(|project| {
+                let title = draft_title(project, draft)?.clone();
+                let shapes = !project.title_style(title.id).shapes.is_empty();
+                Some((title, shapes))
+            })
             .ok_or("The title changed while you were editing it")?;
+        // A shape graphic may have no text; any other title needs some.
+        if text.is_empty() && !shapes {
+            return Err("Title text cannot be empty".to_owned());
+        }
         if title.text == text {
             self.seek_time(ui, self.playhead.get());
             return Ok(());

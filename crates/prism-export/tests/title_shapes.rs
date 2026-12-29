@@ -45,6 +45,8 @@ fn style() -> TitleStyle {
                 fill: Some(colour(1.0, 0.0, 0.0)),
                 stroke: None,
                 opacity: 1.0,
+                sides: 0,
+                gradient: None,
             },
             TitleShape {
                 kind: TitleShapeKind::Ellipse,
@@ -58,6 +60,8 @@ fn style() -> TitleStyle {
                     width: 8.0,
                 }),
                 opacity: 1.0,
+                sides: 0,
+                gradient: None,
             },
         ],
         ..TitleStyle::DEFAULT
@@ -182,6 +186,103 @@ fn shapes_export_where_they_were_placed() -> TestResult {
     // Lower right, away from the shapes and the text, stays black.
     let [red, green, blue] = at(300, 100);
     assert!(red < 40 && green < 40 && blue < 40);
+    std::fs::remove_dir_all(&folder)?;
+    Ok(())
+}
+
+/// A shape graphic (#721): no text, a triangle on the left and a bar on
+/// the right whose fill runs from red at its left to blue at its right.
+fn graphic() -> TestResult<(Project, SequenceId)> {
+    let (mut project, sequence_id, title_id) = project()?;
+    let sequence = project
+        .sequences
+        .get_mut(&sequence_id)
+        .ok_or("no sequence")?;
+    sequence.titles[0].text.clear();
+    project.set_title_style(
+        title_id,
+        TitleStyle {
+            shapes: vec![
+                TitleShape {
+                    kind: TitleShapeKind::Polygon,
+                    sides: 3,
+                    center: [0.25, 0.5],
+                    size: [0.3, 0.6],
+                    ..TitleShape::BAR
+                },
+                TitleShape {
+                    center: [0.75, 0.5],
+                    size: [0.4, 0.3],
+                    fill: Some(colour(1.0, 0.0, 0.0)),
+                    gradient: Some(prism_project::TitleGradient {
+                        color: colour(0.0, 0.0, 1.0),
+                        angle: 0.0,
+                        radial: false,
+                    }),
+                    ..TitleShape::BAR
+                },
+            ],
+            ..TitleStyle::DEFAULT
+        },
+    );
+    project.validate()?;
+    Ok((project, sequence_id))
+}
+
+#[test]
+fn a_title_without_text_needs_shapes() -> TestResult {
+    let (mut project, sequence_id) = graphic()?;
+    let title_id = project.sequences[&sequence_id].titles[0].id;
+    project.set_title_style(title_id, TitleStyle::DEFAULT);
+    assert!(
+        project.validate().is_err(),
+        "no text and no shapes draws nothing"
+    );
+    Ok(())
+}
+
+#[test]
+#[ignore = "requires PRISM_FFMPEG and PRISM_FFPROBE"]
+fn a_shape_graphic_exports_its_polygon_and_gradient() -> TestResult {
+    let (ffmpeg, ffprobe) = (tool("PRISM_FFMPEG")?, tool("PRISM_FFPROBE")?);
+    let folder = std::env::temp_dir().join(format!("prism-shape-graphic-{}", std::process::id()));
+    std::fs::create_dir_all(&folder)?;
+    let (project, sequence_id) = graphic()?;
+    let output = folder.join("graphic.mp4");
+    let request = SequenceMp4ExportRequest {
+        width: 320,
+        height: 180,
+        frame_rate: RationalTime::new(30, 1)?,
+        video_bitrate_kbps: 8_000,
+        audio_bitrate_kbps: 192,
+        output: output.clone(),
+    };
+    BasicMp4Exporter::new(&ffmpeg, &ffprobe).export_sequence_with_control(
+        &project,
+        sequence_id,
+        &request,
+        None,
+        |_| {},
+    )?;
+    let rgb = frame(&ffmpeg, &output, 0.5)?;
+    let at = |x: usize, y: usize| {
+        let index = (y * WIDTH + x) * 3;
+        [rgb[index], rgb[index + 1], rgb[index + 2]]
+    };
+    let bright = |[red, green, blue]: [u8; 3]| red > 200 && green > 200 && blue > 200;
+    let dark = |[red, green, blue]: [u8; 3]| red < 40 && green < 40 && blue < 40;
+    // The white triangle (box x 32-128, y 36-144, its point at the top):
+    // filled low in the middle, empty at the box's top corners.
+    assert!(bright(at(80, 110)), "triangle middle {:?}", at(80, 110));
+    assert!(dark(at(40, 44)), "triangle top left {:?}", at(40, 44));
+    assert!(dark(at(120, 44)), "triangle top right {:?}", at(120, 44));
+    // The bar (x 176-304): red at its left, blue at its right.
+    let [red, _, blue] = at(182, 90);
+    assert!(red > 180 && blue < 80, "bar left {:?}", at(182, 90));
+    let [red, _, blue] = at(298, 90);
+    assert!(blue > 180 && red < 80, "bar right {:?}", at(298, 90));
+    // No text and no text background: the bottom middle stays black.
+    assert!(dark(at(160, 160)), "below the shapes {:?}", at(160, 160));
     std::fs::remove_dir_all(&folder)?;
     Ok(())
 }

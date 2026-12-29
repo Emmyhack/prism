@@ -709,6 +709,9 @@ impl NativeExportRuntime {
             "graphics.template_name" | "graphics.template_location" => {
                 self.add_graphic_template(ui, command)
             }
+            command if command.starts_with("graphics.shape.") => {
+                self.add_shape_graphic(ui, &command["graphics.shape.".len()..])
+            }
             "timeline.select_title" => {
                 self.update_title_inspector(ui);
                 Ok(())
