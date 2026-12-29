@@ -203,10 +203,26 @@ pub enum TitleShapeKindDto {
     Ellipse,
     /// A line across the box's width, drawn with the stroke.
     Line,
+    /// A regular polygon of `sides` sides, a corner at the top.
+    Polygon,
 }
 
-/// A rectangle or ellipse under a title's text, placed and sized in
-/// fractions of the frame.
+/// A fill that blends from the shape's fill colour into `color`.
+#[derive(Clone, Copy, Debug, Deserialize, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct TitleGradientDto {
+    /// The colour at the far end, or the edge when radial.
+    pub color: RgbaColorDto,
+    /// Degrees clockwise from left to right, -360 to 360.
+    #[serde(default)]
+    pub angle: f32,
+    /// Spreads out from the centre instead of across.
+    #[serde(default)]
+    pub radial: bool,
+}
+
+/// A rectangle, ellipse, polygon or line under a title's text, placed and
+/// sized in fractions of the frame.
 #[derive(Clone, Copy, Debug, Deserialize, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct TitleShapeDto {
@@ -231,6 +247,17 @@ pub struct TitleShapeDto {
     /// Opacity of the whole shape, 0 to 1; defaults to 1.
     #[serde(default = "unit")]
     pub opacity: f32,
+    /// A polygon's sides, 3 to 12; other kinds leave it out.
+    #[serde(default, skip_serializing_if = "is_zero")]
+    pub sides: u8,
+    /// Blends the fill into a second colour.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub gradient: Option<TitleGradientDto>,
+}
+
+#[allow(clippy::trivially_copy_pass_by_ref)]
+const fn is_zero(value: &u8) -> bool {
+    *value == 0
 }
 
 impl From<TitleShapeDto> for prism_project::TitleShape {
@@ -240,6 +267,7 @@ impl From<TitleShapeDto> for prism_project::TitleShape {
                 TitleShapeKindDto::Rectangle => prism_project::TitleShapeKind::Rectangle,
                 TitleShapeKindDto::Ellipse => prism_project::TitleShapeKind::Ellipse,
                 TitleShapeKindDto::Line => prism_project::TitleShapeKind::Line,
+                TitleShapeKindDto::Polygon => prism_project::TitleShapeKind::Polygon,
             },
             center: value.center,
             size: value.size,
@@ -248,6 +276,12 @@ impl From<TitleShapeDto> for prism_project::TitleShape {
             fill: value.fill.map(Into::into),
             stroke: value.stroke.map(Into::into),
             opacity: value.opacity,
+            sides: value.sides,
+            gradient: value.gradient.map(|gradient| prism_project::TitleGradient {
+                color: gradient.color.into(),
+                angle: gradient.angle,
+                radial: gradient.radial,
+            }),
         }
     }
 }
@@ -259,6 +293,7 @@ impl From<&prism_project::TitleShape> for TitleShapeDto {
                 prism_project::TitleShapeKind::Rectangle => TitleShapeKindDto::Rectangle,
                 prism_project::TitleShapeKind::Ellipse => TitleShapeKindDto::Ellipse,
                 prism_project::TitleShapeKind::Line => TitleShapeKindDto::Line,
+                prism_project::TitleShapeKind::Polygon => TitleShapeKindDto::Polygon,
             },
             center: shape.center,
             size: shape.size,
@@ -270,6 +305,12 @@ impl From<&prism_project::TitleShape> for TitleShapeDto {
                 width: stroke.width,
             }),
             opacity: shape.opacity,
+            sides: shape.sides,
+            gradient: shape.gradient.map(|gradient| TitleGradientDto {
+                color: color(gradient.color),
+                angle: gradient.angle,
+                radial: gradient.radial,
+            }),
         }
     }
 }

@@ -28,6 +28,8 @@ pub(super) fn text_lines(project: &Project) -> Vec<(TextLine, RationalTime, Stri
         .titles
         .iter()
         .enumerate()
+        // Shape graphics have no text to list.
+        .filter(|(_, title)| title.has_text())
         .map(|(index, title)| (TextLine::Title(index), title.start, title.text.clone()))
         .chain(
             project

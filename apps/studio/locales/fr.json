@@ -680,7 +680,6 @@
     "Add": "Ajouter",
     "Add Favourite": "Ajouter aux favoris",
     "Add a comment": "Ajouter un commentaire",
-    "Add a rectangle, ellipse or line to draw behind the title's text.": "Ajoutez un rectangle, une ellipse ou une ligne à dessiner derrière le texte du titre.",
     "Add a second keyframe to see how the value moves between them.": "Ajoutez une deuxième image clé pour voir comment la valeur évolue entre les deux.",
     "Add an audio track to mix it here.": "Ajoutez une piste audio pour la mixer ici.",
     "Add field": "Ajouter un champ",
@@ -2056,6 +2055,20 @@
     "Rename speaker": "Renommer l'intervenant",
     "Right-click to rename this speaker throughout": "Clic droit pour renommer cet intervenant partout",
     "Speaker": "Intervenant",
-    "Tell voices apart on this computer and label each caption with its speaker": "Distinguer les voix sur cet ordinateur et indiquer l'intervenant de chaque sous-titre"
+    "Tell voices apart on this computer and label each caption with its speaker": "Distinguer les voix sur cet ordinateur et indiquer l'intervenant de chaque sous-titre",
+    "Add a graphic of one shape, without text, at the playhead": "Ajouter un graphique d'une seule forme, sans texte, à la tête de lecture",
+    "Add a polygon under the text": "Ajouter un polygone sous le texte",
+    "Add a rectangle, ellipse, polygon or line to draw behind the title's text.": "Ajoutez un rectangle, une ellipse, un polygone ou une ligne à dessiner derrière le texte du titre.",
+    "Blend the fill into a second colour": "Fondre le remplissage dans une seconde couleur",
+    "Gradient": "Dégradé",
+    "New Shape": "Nouvelle forme",
+    "Polygon": "Polygone",
+    "Radial": "Radial",
+    "Sides": "Côtés",
+    "Shape": "Forme",
+    "Spread out from the centre, or run across": "S'étendre depuis le centre ou traverser",
+    "The colour the fill blends into": "La couleur dans laquelle se fond le remplissage",
+    "Which way it runs: 0° left to right, 90° top to bottom": "Sa direction : 0° de gauche à droite, 90° de haut en bas",
+    "A title needs text or a shape": "Un titre a besoin de texte ou d'une forme"
   }
 }

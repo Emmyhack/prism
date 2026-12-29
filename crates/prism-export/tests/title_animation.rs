@@ -78,6 +78,8 @@ fn project() -> TestResult<(Project, SequenceId, Vec<StyledTitle>)> {
                     width: 6.0,
                 }),
                 opacity: 0.5,
+                sides: 0,
+                gradient: None,
             }],
             animation: TitleAnimation {
                 entrance: Some(TitleMove {

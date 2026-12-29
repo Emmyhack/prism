@@ -229,6 +229,8 @@ fn title_shapes_round_trip_in_order_and_v45_projects_have_none() -> TestResult {
             width: 6.0,
         }),
         opacity: 1.0,
+        sides: 0,
+        gradient: None,
     };
     let rounded = TitleShape {
         corner_radius: 0.25,
@@ -273,6 +275,125 @@ fn title_shapes_round_trip_in_order_and_v45_projects_have_none() -> TestResult {
     let migrated = crate::load_from_connection(&connection)?;
     assert_eq!(migrated.title_style(styled), style());
     assert_eq!(migrated.title_style(plain), TitleStyle::DEFAULT);
+    let version: u32 = connection.query_row("PRAGMA user_version", [], |row| row.get(0))?;
+    assert_eq!(version, crate::STORAGE_SCHEMA_VERSION);
+    Ok(())
+}
+
+/// Turns a saved project back into v76: no polygons, sides or gradients,
+/// and every title with text.
+const TO_V76: &str = "PRAGMA foreign_keys = OFF;
+     DELETE FROM title_shape WHERE kind = 'polygon';
+     UPDATE title SET text = 'Back' WHERE text = '';
+     CREATE TABLE title_shape_v76 (
+         title_id TEXT NOT NULL REFERENCES title(id) ON DELETE CASCADE,
+         position INTEGER NOT NULL CHECK(position >= 0),
+         kind TEXT NOT NULL CHECK(kind IN ('rectangle', 'ellipse', 'line')),
+         center_x REAL NOT NULL, center_y REAL NOT NULL,
+         width REAL NOT NULL, height REAL NOT NULL,
+         rotation REAL NOT NULL,
+         corner_radius REAL NOT NULL,
+         fill_red REAL, fill_green REAL, fill_blue REAL, fill_alpha REAL,
+         stroke_red REAL, stroke_green REAL, stroke_blue REAL, stroke_alpha REAL,
+         stroke_width REAL,
+         opacity REAL NOT NULL DEFAULT 1,
+         PRIMARY KEY(title_id, position)
+     );
+     INSERT INTO title_shape_v76 SELECT title_id, 0, kind, center_x, center_y, width,
+         height, rotation, corner_radius, fill_red, fill_green, fill_blue, fill_alpha,
+         stroke_red, stroke_green, stroke_blue, stroke_alpha, stroke_width, opacity
+         FROM title_shape;
+     DROP TABLE title_shape;
+     ALTER TABLE title_shape_v76 RENAME TO title_shape;
+     PRAGMA foreign_keys = ON;
+     PRAGMA user_version = 76;";
+
+/// Polygons, gradients and a shape graphic with no text (#721) survive a
+/// save, and a v76 file (no polygons, sides or gradients) opens with its
+/// shapes as they were.
+#[test]
+fn polygons_gradients_and_shape_graphics_round_trip_and_v76_opens() -> TestResult {
+    let (mut project, _, [styled, plain], _) = project()?;
+    let sequence_id = project
+        .sequences
+        .keys()
+        .next()
+        .copied()
+        .ok_or("no sequence")?;
+    let hexagon = TitleShape {
+        kind: TitleShapeKind::Polygon,
+        sides: 6,
+        gradient: Some(prism_project::TitleGradient {
+            color: RgbaColor {
+                red: 0.0,
+                green: 0.25,
+                blue: 1.0,
+                alpha: 0.5,
+            },
+            angle: 0.0,
+            radial: true,
+        }),
+        ..TitleShape::BAR
+    };
+    let across = TitleShape {
+        gradient: Some(prism_project::TitleGradient {
+            color: RgbaColor {
+                red: 0.0,
+                green: 0.0,
+                blue: 0.0,
+                alpha: 1.0,
+            },
+            angle: -45.0,
+            radial: false,
+        }),
+        ..TitleShape::BAR
+    };
+    let graphic = TitleStyle {
+        shapes: vec![hexagon, across],
+        ..TitleStyle::DEFAULT
+    };
+    let mut blank = project.sequences[&sequence_id]
+        .titles
+        .iter()
+        .find(|title| title.id == plain)
+        .cloned()
+        .ok_or("no title")?;
+    blank.text.clear();
+    CommandEngine::execute_transaction(
+        &mut project,
+        "Shape graphic",
+        vec![
+            Command::UpdateTitle {
+                sequence_id,
+                title: blank,
+            },
+            Command::SetTitleStyle {
+                sequence_id,
+                title_id: plain,
+                style: graphic.clone(),
+            },
+        ],
+    )?;
+    let mut connection = Connection::open_in_memory()?;
+    crate::save_to_connection(&mut connection, &project)?;
+    let restored = crate::load_from_connection(&connection)?;
+    assert_eq!(restored.title_style(plain), graphic);
+    assert!(
+        restored.sequences[&sequence_id]
+            .titles
+            .iter()
+            .any(|title| title.id == plain && title.text.is_empty())
+    );
+    assert_eq!(restored.title_style(styled), style());
+
+    // A v76 file: the old table, without polygons, sides or gradients.
+    connection.execute_batch(TO_V76)?;
+    let migrated = crate::load_from_connection(&connection)?;
+    assert_eq!(
+        migrated.title_style(plain).shapes,
+        vec![TitleShape::BAR],
+        "the bar keeps its place and loses only its gradient"
+    );
     let version: u32 = connection.query_row("PRAGMA user_version", [], |row| row.get(0))?;
     assert_eq!(version, crate::STORAGE_SCHEMA_VERSION);
     Ok(())

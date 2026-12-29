@@ -35,12 +35,50 @@ impl NativeExportRuntime {
         })
     }
 
+    /// Adds a shape graphic at the playhead: a title with no text and one
+    /// shape of `kind` (a rectangle, ellipse or polygon) in the middle of
+    /// the frame (`docs/QUESTIONS.md`, "Shape graphics, polygons and
+    /// gradients (#721)").
+    pub(super) fn add_shape_graphic(&self, ui: &PrismStudio, kind: &str) -> Result<(), String> {
+        let kind = prism_project::TitleShapeKind::from_name(kind)
+            .filter(|kind| *kind != prism_project::TitleShapeKind::Line)
+            .ok_or("Unknown shape")?;
+        let shape = prism_project::TitleShape {
+            kind,
+            center: [0.5, 0.5],
+            size: [0.3, 0.3],
+            sides: if kind == prism_project::TitleShapeKind::Polygon {
+                6
+            } else {
+                0
+            },
+            ..prism_project::TitleShape::BAR
+        };
+        let (sequence_id, mut title) = self.new_title(|_, _| {})?;
+        title.text.clear();
+        let style = TitleStyle {
+            shapes: vec![shape],
+            ..TitleStyle::DEFAULT
+        };
+        self.insert_graphic(ui, sequence_id, title, style, "Add shape")
+    }
+
     fn add_styled_title(
         &self,
         ui: &PrismStudio,
         label: &str,
         style: impl FnOnce(&mut Title, u32),
     ) -> Result<(), String> {
+        let (sequence_id, title) = self.new_title(style)?;
+        self.insert_graphic(ui, sequence_id, title, TitleStyle::DEFAULT, label)
+    }
+
+    /// A new white title at the playhead in the active sequence, shaped by
+    /// `style` (given the frame height).
+    fn new_title(
+        &self,
+        style: impl FnOnce(&mut Title, u32),
+    ) -> Result<(SequenceId, Title), String> {
         let (sequence_id, title_number, height) = {
             let project = self.project.borrow();
             let project = project.as_ref().ok_or("Open a project first")?;
@@ -69,7 +107,7 @@ impl NativeExportRuntime {
             duration: RationalTime::from_integer(3),
         };
         style(&mut title, height);
-        self.insert_graphic(ui, sequence_id, title, TitleStyle::DEFAULT, label)
+        Ok((sequence_id, title))
     }
 
     pub(super) fn duplicate_graphic(&self, ui: &PrismStudio) -> Result<(), String> {
@@ -261,6 +299,9 @@ impl NativeExportRuntime {
             return Err("Title text, timing, typography, or colors are invalid".to_owned());
         }
         let mut style = ui.title_style_draft();
+        if !title.has_text() && style.shapes.is_empty() {
+            return Err("A title needs text or a shape".to_owned());
+        }
         if let Some(shadow) = &mut style.shadow {
             shadow.color = parse_title_color(&ui.title_shadow_color())?;
         }

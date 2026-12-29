@@ -7062,3 +7062,50 @@ The recommended design, chosen 2026-12-29.
   - `caption_speakers_tests`: turns are labelled in a real window, and a
     rename and a reassignment are each one step, saved and undone. The
     setting is remembered.
+
+## Shape graphics, polygons and gradients (#721)
+
+The recommended design, chosen 2026-12-29.
+
+- **Polygons** are a fourth title shape: a regular polygon of 3 to 12
+  sides, 6 by default. Its corners sit on the ellipse that fills its box,
+  the first at the top, so a wide box makes a wide polygon. It has a
+  fill, a stroke, an opacity and a turn like the other shapes. Its edge
+  comes from the largest signed distance to its sides, which is exact
+  inside and a little short just beyond a corner; a one-pixel
+  antialiasing ramp does not show the difference.
+- **Gradient fills:** a shape's fill can blend into a second colour.
+  - Linear, at an angle from -360° to 360°: 0° runs left to right and
+    90° top to bottom. It spans the box corner to corner along that
+    direction.
+  - Or radial, from the fill colour at the centre to the second colour
+    at the box's ellipse.
+  - It turns with the shape and blends straight (unpremultiplied)
+    colours.
+  - It needs a fill; lines have none.
+  - Properties › Shapes › Gradient turns it on and sets the colour,
+    Linear or Radial, and the angle. Turning the fill off removes it.
+- **Shape graphics:** a title may have no text when its style has at
+  least one shape. The project validator refuses a blank title without
+  shapes, so Apply Title says "A title needs text or a shape" and the
+  Program title editor still refuses to clear a title that has no shapes.
+  - Graphics › New Shape › Rectangle, Ellipse or Polygon adds one at the
+    playhead: a 30% shape in the middle of the frame, for 3 seconds, as
+    one undoable step.
+  - It is listed as "Shape" in Graphics and Layers, and left out of the
+    Text panel.
+  - It draws only its shapes, with no text background, and scale
+    keyframes grow it about its shapes' middle.
+- **Storage:** schema v77 rebuilds `title_shape` so its kind may be
+  `polygon`, with a `sides` column and gradient colour, angle and radial
+  columns. Shapes in v76 files open as they were. Scripts see kind
+  `polygon`, `sides` and `gradient {color, angle, radial}`.
+- **Tests:**
+  - `title_shapes` in prism-project and prism-render: ranges, corner
+    placement, gradient amounts, a triangle that points up, a hexagon
+    with a bottom corner, and a red-to-blue bar.
+  - The persistence round trip and the v76 migration.
+  - A real export of a text-free graphic: its triangle and gradient land
+    where placed, with nothing below.
+  - In Studio, New Shape › Polygon, Gradient On in Properties, and the
+    blank-title refusal.

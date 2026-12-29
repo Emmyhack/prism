@@ -1,6 +1,7 @@
-//! Rasterizes a title's shapes (rectangles, ellipses and lines) with antialiased
-//! edges, from signed distances to each outline. Shared by preview and
-//! export through the title renderer, under the title's text.
+//! Rasterizes a title's shapes (rectangles, ellipses, polygons and lines)
+//! with antialiased edges, from signed distances to each outline, filled
+//! with a colour or a gradient. Shared by preview and export through the
+//! title renderer, under the title's text.
 
 #![allow(
     clippy::cast_possible_truncation,
@@ -38,6 +39,11 @@ fn draw_shape(frame: &mut CpuFrame, shape: &TitleShape, shift: [f32; 2]) {
     };
     let radius = shape.corner_radius * 2.0 * half[0].min(half[1]);
     let (sin, cos) = shape.rotation.to_radians().sin_cos();
+    let corners = if shape.kind == TitleShapeKind::Polygon {
+        TitleShape::polygon_corners(shape.sides, half)
+    } else {
+        Vec::new()
+    };
     // Every pixel the shape could touch, whatever its rotation.
     let reach = half[0].hypot(half[1]) + 1.0;
     let span = |middle: f32, limit: usize| {
@@ -57,11 +63,17 @@ fn draw_shape(frame: &mut CpuFrame, shape: &TitleShape, shift: [f32; 2]) {
                 TitleShapeKind::Rectangle => rectangle_distance(local, half, radius),
                 TitleShapeKind::Ellipse => ellipse_distance(local, half),
                 TitleShapeKind::Line => rectangle_distance(local, half, 0.0),
+                TitleShapeKind::Polygon => polygon_distance(local, &corners),
             };
             let inside = coverage(distance);
             if inside <= 0.0 {
                 continue;
             }
+            let fill = shape.fill.map(|fill| {
+                shape.gradient.map_or(fill, |gradient| {
+                    gradient.mix(fill, gradient.amount(local, half))
+                })
+            });
             if line {
                 if let Some(stroke) = shape.stroke {
                     crate::title::composite_at(frame, x, y, stroke.color, inside * shape.opacity);
@@ -80,7 +92,7 @@ fn draw_shape(frame: &mut CpuFrame, shape: &TitleShape, shift: [f32; 2]) {
                     blue: color.blue,
                     alpha: (color.alpha * amount).clamp(0.0, 1.0),
                 };
-                let mut together = shape.fill.map_or(CLEAR, |fill| layer(fill, inside));
+                let mut together = fill.map_or(CLEAR, |fill| layer(fill, inside));
                 if let Some((color, ring)) = ring {
                     together = composite_over(together, layer(color, ring), BlendMode::Normal)
                         .unwrap_or(together);
@@ -93,7 +105,7 @@ fn draw_shape(frame: &mut CpuFrame, shape: &TitleShape, shift: [f32; 2]) {
                 }
                 continue;
             }
-            if let Some(fill) = shape.fill {
+            if let Some(fill) = fill {
                 crate::title::composite_at(frame, x, y, fill, inside);
             }
             if let Some((color, ring)) = ring {
@@ -125,6 +137,26 @@ fn rectangle_distance(point: [f32; 2], half: [f32; 2], radius: f32) -> f32 {
     ];
     let outside = q[0].max(0.0).hypot(q[1].max(0.0));
     outside + q[0].max(q[1]).min(0.0) - radius
+}
+
+/// Signed distance from `point` to the convex polygon through `corners`
+/// (clockwise on screen): exact inside and along the edges, and a little
+/// short beyond a corner, which a one-pixel ramp does not show.
+fn polygon_distance(point: [f32; 2], corners: &[[f32; 2]]) -> f32 {
+    let mut distance = f32::NEG_INFINITY;
+    for (index, &from) in corners.iter().enumerate() {
+        let to = corners[(index + 1) % corners.len()];
+        let edge = [to[0] - from[0], to[1] - from[1]];
+        let length = edge[0].hypot(edge[1]);
+        if length <= f32::EPSILON {
+            continue;
+        }
+        // The outward normal of a clockwise (y down) edge.
+        let normal = [edge[1] / length, -edge[0] / length];
+        distance =
+            distance.max((point[0] - from[0]) * normal[0] + (point[1] - from[1]) * normal[1]);
+    }
+    distance
 }
 
 /// Close to the signed distance from `point` to an ellipse with semi-axes
@@ -188,6 +220,12 @@ mod tests {
             fill: Some(RED),
             stroke: None,
             opacity: 1.0,
+            sides: if kind == TitleShapeKind::Polygon {
+                3
+            } else {
+                0
+            },
+            gradient: None,
         }
     }
 
@@ -325,6 +363,68 @@ mod tests {
         );
         let middle = at(&faded, 50, 25);
         assert!((middle.alpha - 0.5).abs() < 1e-6 && (middle.red - 1.0).abs() < 1e-6);
+        Ok(())
+    }
+
+    #[test]
+    fn a_triangle_points_up_and_a_gradient_runs_across() -> Result<(), Box<dyn std::error::Error>> {
+        // A triangle in the 40 × 20 box centred on (50, 25): its corner at
+        // the top middle (50, 15), its base 5 pixels above the box bottom.
+        let mut triangle = frame()?;
+        draw_shapes(&mut triangle, &[shape(TitleShapeKind::Polygon)], [0.0, 0.0]);
+        assert!(
+            (at(&triangle, 50, 25).alpha - 1.0).abs() < 1e-6,
+            "the middle is inside"
+        );
+        assert!(
+            at(&triangle, 50, 17).alpha > 0.5,
+            "the top corner reaches up"
+        );
+        assert!(
+            at(&triangle, 34, 17).alpha < 1e-6,
+            "the top left of the box is empty"
+        );
+        assert!(
+            at(&triangle, 66, 17).alpha < 1e-6,
+            "and so is the top right"
+        );
+        assert!(
+            at(&triangle, 50, 33).alpha < 1e-6,
+            "the base is above the box bottom"
+        );
+        let mut hexagon = frame()?;
+        let six = TitleShape {
+            sides: 6,
+            ..shape(TitleShapeKind::Polygon)
+        };
+        draw_shapes(&mut hexagon, &[six], [0.0, 0.0]);
+        assert!(
+            at(&hexagon, 50, 33).alpha > 0.5,
+            "a hexagon has a bottom corner"
+        );
+
+        // Red at the left of the box, blue at the right.
+        let mut shaded = frame()?;
+        let across = TitleShape {
+            gradient: Some(prism_project::TitleGradient {
+                color: BLUE,
+                angle: 0.0,
+                radial: false,
+            }),
+            ..shape(TitleShapeKind::Rectangle)
+        };
+        draw_shapes(&mut shaded, &[across], [0.0, 0.0]);
+        let (left, middle, right) = (
+            at(&shaded, 30, 25),
+            at(&shaded, 50, 25),
+            at(&shaded, 69, 25),
+        );
+        assert!(left.red > 0.95 && left.blue < 0.05, "{left:?}");
+        assert!(
+            (middle.red - 0.5).abs() < 0.05 && (middle.blue - 0.5).abs() < 0.05,
+            "{middle:?}"
+        );
+        assert!(right.blue > 0.95 && right.red < 0.05, "{right:?}");
         Ok(())
     }
 }

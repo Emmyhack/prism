@@ -103,7 +103,9 @@ pub use title_keyframes::{
     MAX_TITLE_KEYFRAMES, TitleKeyframe, TitleProperty, keyframes_valid as title_keyframes_valid,
     value_at as title_keyframe_value, with_keyframe as with_title_keyframe,
 };
-pub use title_shapes::{MAX_TITLE_SHAPES, TitleShape, TitleShapeKind};
+pub use title_shapes::{
+    MAX_TITLE_SHAPES, POLYGON_SIDES, TitleGradient, TitleShape, TitleShapeKind,
+};
 pub use title_style::{TitleShadow, TitleStyle};
 pub use titles::{RgbaColor, Title, TitleAlignment, TitleFontWeight, TitleStroke};
 pub use transcript::{

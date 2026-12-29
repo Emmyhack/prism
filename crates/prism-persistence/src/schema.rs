@@ -739,6 +739,12 @@ pub(super) fn upgrade_storage_schema(connection: &Connection) -> Result<(), Pers
         connection.execute_batch(super::captions::SPEAKER_TABLE)?;
         connection.execute_batch("PRAGMA user_version = 76;")?;
     }
+    let version: u32 = connection.query_row("PRAGMA user_version", [], |row| row.get(0))?;
+    if version == 76 {
+        // Polygons and gradient fills in title shapes (#721).
+        super::title_shapes::add_polygons_and_gradients(connection)?;
+        connection.execute_batch("PRAGMA user_version = 77;")?;
+    }
     Ok(())
 }
 

@@ -1,7 +1,7 @@
 //! The Properties panel's Shapes section for the chosen title
-//! (`docs/QUESTIONS.md`, "Shapes in titles"): add rectangles, ellipses and
-//! lines, pick one, and set its place, size, turn, corners, fill, stroke
-//! and opacity. Like
+//! (`docs/QUESTIONS.md`, "Shapes in titles"): add rectangles, ellipses,
+//! polygons and lines, pick one, and set its place, size, turn, corners or
+//! sides, fill (a colour or a gradient), stroke and opacity. Like
 //! Text Style, the shapes are applied with the rest of the title by Apply
 //! Title.
 
@@ -11,7 +11,20 @@ use super::{Studio, theme};
 use crate::i18n::{en, tr};
 use egui::{DragValue, Ui};
 use prism_project::{
-    MAX_TITLE_SHAPES, RgbaColor, TitleShape, TitleShapeKind, TitleStroke, TitleStyle,
+    MAX_TITLE_SHAPES, POLYGON_SIDES, RgbaColor, TitleGradient, TitleShape, TitleShapeKind,
+    TitleStroke, TitleStyle,
+};
+
+/// A new gradient: from the fill into the brand graphite, top to bottom.
+const NEW_GRADIENT: TitleGradient = TitleGradient {
+    color: RgbaColor {
+        red: 0.11,
+        green: 0.11,
+        blue: 0.13,
+        alpha: 1.0,
+    },
+    angle: 90.0,
+    radial: false,
 };
 
 /// A new shape's stroke: two pixels of the brand violet.
@@ -43,7 +56,27 @@ const NEW_LINE: TitleShape = TitleShape {
         width: 4.0,
     }),
     opacity: 1.0,
+    sides: 0,
+    gradient: None,
 };
+
+/// A new shape of `kind`: a line across the lower third, a hexagon, or a
+/// white bar of that outline.
+pub(super) fn new_shape(kind: TitleShapeKind) -> TitleShape {
+    match kind {
+        TitleShapeKind::Line => NEW_LINE,
+        TitleShapeKind::Polygon => TitleShape {
+            kind,
+            sides: 6,
+            size: [0.2, 0.3],
+            ..TitleShape::BAR
+        },
+        _ => TitleShape {
+            kind,
+            ..TitleShape::BAR
+        },
+    }
+}
 
 /// The colour as 8-bit sRGB with straight alpha, as the colour button takes
 /// it; title colours are stored the same way as fractions.
@@ -69,6 +102,7 @@ pub(super) fn shape_label(index: usize, shape: &TitleShape) -> String {
         TitleShapeKind::Rectangle => en("Rectangle"),
         TitleShapeKind::Ellipse => en("Ellipse"),
         TitleShapeKind::Line => en("Line"),
+        TitleShapeKind::Polygon => en("Polygon"),
     };
     format!("{} {}", index + 1, tr(kind))
 }
@@ -111,6 +145,87 @@ fn line_stroke_row(ui: &mut Ui, shape: &mut TitleShape) {
 }
 
 impl Studio {
+    /// The fill: on or off (a shape keeps a fill or a stroke), and its
+    /// colour.
+    fn fill_row(&self, ui: &mut Ui, shape: &mut TitleShape) {
+        row(ui, "Fill", |ui| {
+            let on = shape.fill.is_some();
+            // A shape keeps a fill or a stroke, so the last one stays on.
+            if Action::new(if on { "On" } else { "Off" })
+                .quiet()
+                .active(on)
+                .enabled(!on || shape.stroke.is_some())
+                .hint("A shape keeps a fill, a stroke or both")
+                .size(54.0, 24.0)
+                .show(ui, &self.icons)
+                .clicked()
+            {
+                shape.fill = (!on).then_some(TitleShape::BAR.fill).flatten();
+                if on {
+                    shape.gradient = None;
+                }
+            }
+            if let Some(fill) = &mut shape.fill {
+                let mut bytes = to_bytes(*fill);
+                if ui
+                    .color_edit_button_srgba_unmultiplied(&mut bytes)
+                    .changed()
+                {
+                    *fill = from_bytes(bytes);
+                }
+            }
+        });
+    }
+
+    /// Whether the fill blends into a second colour, and how: across at an
+    /// angle, or out from the centre.
+    fn gradient_row(&self, ui: &mut Ui, shape: &mut TitleShape) {
+        row(ui, "Gradient", |ui| {
+            let on = shape.gradient.is_some();
+            let toggle = Action::new(if on { "On" } else { "Off" })
+                .quiet()
+                .active(on)
+                .hint("Blend the fill into a second colour")
+                .size(54.0, 24.0)
+                .show(ui, &self.icons);
+            #[cfg(test)]
+            {
+                self.probe.borrow_mut().gradient_toggle = Some(toggle.rect);
+            }
+            if toggle.clicked() {
+                shape.gradient = (!on).then_some(NEW_GRADIENT);
+            }
+            if let Some(gradient) = &mut shape.gradient {
+                let mut bytes = to_bytes(gradient.color);
+                if ui
+                    .color_edit_button_srgba_unmultiplied(&mut bytes)
+                    .on_hover_text(tr("The colour the fill blends into"))
+                    .changed()
+                {
+                    gradient.color = from_bytes(bytes);
+                }
+                if Action::new(if gradient.radial { "Radial" } else { "Linear" })
+                    .quiet()
+                    .hint("Spread out from the centre, or run across")
+                    .size(64.0, 24.0)
+                    .show(ui, &self.icons)
+                    .clicked()
+                {
+                    gradient.radial = !gradient.radial;
+                }
+                if !gradient.radial {
+                    ui.add(
+                        DragValue::new(&mut gradient.angle)
+                            .range(-360.0..=360.0)
+                            .speed(1.0)
+                            .suffix("°"),
+                    )
+                    .on_hover_text(tr("Which way it runs: 0° left to right, 90° top to bottom"));
+                }
+            }
+        });
+    }
+
     /// Shapes under the chosen title's text.
     pub(super) fn title_shape_controls(&self, ui: &mut Ui) {
         if !section(ui, &self.icons, "Shapes", &Open::Local(true), false, None).0 {
@@ -128,7 +243,7 @@ impl Studio {
         } else {
             note(
                 ui,
-                "Add a rectangle, ellipse or line to draw behind the title's text.",
+                "Add a rectangle, ellipse, polygon or line to draw behind the title's text.",
                 11.0,
                 theme::text_faint(),
             );
@@ -157,6 +272,11 @@ impl Studio {
                     TitleShapeKind::Ellipse,
                 ),
                 (
+                    en("Polygon"),
+                    en("Add a polygon under the text"),
+                    TitleShapeKind::Polygon,
+                ),
+                (
                     en("Line"),
                     en("Add a line under the text"),
                     TitleShapeKind::Line,
@@ -173,14 +293,7 @@ impl Studio {
                     self.probe.borrow_mut().add_ellipse = Some(add.rect);
                 }
                 if add.clicked() {
-                    style.shapes.push(if kind == TitleShapeKind::Line {
-                        NEW_LINE
-                    } else {
-                        TitleShape {
-                            kind,
-                            ..TitleShape::BAR
-                        }
-                    });
+                    style.shapes.push(new_shape(kind));
                     *chosen = style.shapes.len() - 1;
                 }
             }
@@ -269,6 +382,15 @@ impl Studio {
                 percent(ui, &mut shape.corner_radius, 0.0..=50.0, "");
             });
         }
+        if shape.kind == TitleShapeKind::Polygon {
+            row(ui, "Sides", |ui| {
+                ui.add(
+                    DragValue::new(&mut shape.sides)
+                        .range(POLYGON_SIDES)
+                        .speed(0.1),
+                );
+            });
+        }
         row(ui, "Opacity", |ui| {
             percent(ui, &mut shape.opacity, 0.0..=100.0, "");
         });
@@ -276,30 +398,10 @@ impl Studio {
             line_stroke_row(ui, shape);
             return;
         }
-        row(ui, "Fill", |ui| {
-            let on = shape.fill.is_some();
-            // A shape keeps a fill or a stroke, so the last one stays on.
-            if Action::new(if on { "On" } else { "Off" })
-                .quiet()
-                .active(on)
-                .enabled(!on || shape.stroke.is_some())
-                .hint("A shape keeps a fill, a stroke or both")
-                .size(54.0, 24.0)
-                .show(ui, &self.icons)
-                .clicked()
-            {
-                shape.fill = (!on).then_some(TitleShape::BAR.fill).flatten();
-            }
-            if let Some(fill) = &mut shape.fill {
-                let mut bytes = to_bytes(*fill);
-                if ui
-                    .color_edit_button_srgba_unmultiplied(&mut bytes)
-                    .changed()
-                {
-                    *fill = from_bytes(bytes);
-                }
-            }
-        });
+        self.fill_row(ui, shape);
+        if shape.fill.is_some() {
+            self.gradient_row(ui, shape);
+        }
         row(ui, "Stroke", |ui| {
             let on = shape.stroke.is_some();
             if Action::new(if on { "On" } else { "Off" })
@@ -355,5 +457,19 @@ mod tests {
         assert_eq!(shape_label(0, &TitleShape::BAR), "1 Rectangle");
         assert_eq!(shape_label(2, &NEW_LINE), "3 Line");
         assert!(NEW_LINE.is_valid());
+        for kind in TitleShapeKind::ALL {
+            assert!(new_shape(kind).is_valid(), "{kind:?}");
+        }
+        assert_eq!(
+            shape_label(1, &new_shape(TitleShapeKind::Polygon)),
+            "2 Polygon"
+        );
+        assert!(
+            TitleShape {
+                gradient: Some(NEW_GRADIENT),
+                ..TitleShape::BAR
+            }
+            .is_valid()
+        );
     }
 }

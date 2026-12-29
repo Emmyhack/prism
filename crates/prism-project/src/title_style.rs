@@ -185,6 +185,24 @@ impl Project {
             .flat_map(|sequence| &sequence.titles)
             .map(|title| title.id)
             .collect();
+        // A title without text is a shape graphic: it needs shapes.
+        for title in self
+            .sequences
+            .values()
+            .flat_map(|sequence| &sequence.titles)
+        {
+            if !title.has_text()
+                && self
+                    .title_styles
+                    .get(&title.id)
+                    .is_none_or(|style| style.shapes.is_empty())
+            {
+                return Err(ProjectValidationError::InvalidTitle {
+                    title_id: title.id.as_uuid().to_string(),
+                }
+                .into());
+            }
+        }
         for (title_id, style) in &self.title_styles {
             if !live.contains(title_id) || !style.is_valid() {
                 return Err(ProjectValidationError::InvalidClipEffects {
