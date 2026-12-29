@@ -395,18 +395,7 @@ impl Studio {
         let BandTarget::Clip(index) = target else {
             return Ok(());
         };
-        let keyframe = {
-            let project = self.runtime.project.borrow();
-            let project = project.as_ref().ok_or("Open a project first")?;
-            let reference = crate::native_ui::selection::clip_at(project, index)
-                .ok_or("Select a clip first")?;
-            project
-                .clip_keyframes(reference.clip_id)
-                .iter()
-                .find(|stored| stored.property == property && stored.time == key.time)
-                .copied()
-                .ok_or("Keyframe unavailable")?
-        };
+        let keyframe = self.runtime.clip_band_keyframe(index, property, key.time)?;
         self.runtime
             .use_timeline_keyframe(&self.ui, index, keyframe, None)
     }
