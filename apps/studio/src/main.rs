@@ -5,6 +5,7 @@ mod crash_reports;
 mod custom_shortcuts;
 mod edit_shortcuts;
 mod gpu_setting;
+mod guide_sets;
 mod i18n;
 mod media_insights;
 mod metadata_sets;

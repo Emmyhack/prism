@@ -1145,6 +1145,9 @@ fn capture_view(ui: &PrismStudio) -> ViewPreferences {
         caption_background: ui.caption_style().background.is_some(),
         caption_alignment: ui.caption_alignment(),
         guides: ui.get_show_safe_guides(),
+        custom_guides: ui.get_custom_guides(),
+        custom_guides_shown: ui.get_custom_guides_shown(),
+        custom_guides_locked: ui.get_custom_guides_locked(),
         program_buttons: ui.get_program_buttons(),
         media_sort: ui.get_media_sort(),
         media_filter: ui.get_media_filter(),
@@ -1206,6 +1209,9 @@ fn apply_view(ui: &PrismStudio, view: &ViewPreferences) {
     ui.set_caption_background(view.caption_background);
     ui.set_caption_alignment(view.caption_alignment);
     ui.set_show_safe_guides(view.guides);
+    ui.set_custom_guides(view.custom_guides.clone());
+    ui.set_custom_guides_shown(view.custom_guides_shown);
+    ui.set_custom_guides_locked(view.custom_guides_locked);
     ui.set_program_buttons(view.program_buttons.clone());
     ui.set_media_sort(view.media_sort);
     ui.set_media_filter(view.media_filter);
@@ -1313,6 +1319,9 @@ mod track_layout;
 mod transcription_ui;
 mod workspaces;
 use snapping::Drag;
+mod guides;
+#[cfg(test)]
+mod guides_tests;
 mod media_drop;
 #[cfg(test)]
 mod multi_trim_tests;

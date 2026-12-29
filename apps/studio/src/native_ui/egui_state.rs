@@ -174,6 +174,9 @@ struct Properties {
     shortcut_items: RefCell<ModelRc<ShortcutItem>>,
     inspector_open: RefCell<bool>,
     show_safe_guides: RefCell<bool>,
+    custom_guides: RefCell<Vec<crate::view_preferences::Guide>>,
+    custom_guides_shown: RefCell<bool>,
+    custom_guides_locked: RefCell<bool>,
     show_matte: RefCell<bool>,
     program_on_gpu: RefCell<bool>,
     program_loop: RefCell<bool>,
@@ -575,6 +578,9 @@ impl PrismStudio {
                 shortcut_items: RefCell::new(Default::default()),
                 inspector_open: RefCell::new(true),
                 show_safe_guides: RefCell::new(false),
+                custom_guides: RefCell::new(Vec::new()),
+                custom_guides_shown: RefCell::new(true),
+                custom_guides_locked: RefCell::new(false),
                 show_matte: RefCell::new(false),
                 program_on_gpu: RefCell::new(false),
                 program_loop: RefCell::new(false),
@@ -1116,6 +1122,12 @@ impl PrismStudio {
     pub(super) fn set_program_ganged_source(&self, value: bool) { *self.0.properties.program_ganged_source.borrow_mut() = value; }
     pub fn get_show_safe_guides(&self) -> bool { self.0.properties.show_safe_guides.borrow().clone() }
     pub fn set_show_safe_guides(&self, value: bool) { *self.0.properties.show_safe_guides.borrow_mut() = value; }
+    pub fn get_custom_guides(&self) -> Vec<crate::view_preferences::Guide> { self.0.properties.custom_guides.borrow().clone() }
+    pub fn set_custom_guides(&self, value: Vec<crate::view_preferences::Guide>) { *self.0.properties.custom_guides.borrow_mut() = value; }
+    pub fn get_custom_guides_shown(&self) -> bool { *self.0.properties.custom_guides_shown.borrow() }
+    pub fn set_custom_guides_shown(&self, value: bool) { *self.0.properties.custom_guides_shown.borrow_mut() = value; }
+    pub fn get_custom_guides_locked(&self) -> bool { *self.0.properties.custom_guides_locked.borrow() }
+    pub fn set_custom_guides_locked(&self, value: bool) { *self.0.properties.custom_guides_locked.borrow_mut() = value; }
     /// Whether the paused Program monitor shows the top clip's transparency
     /// in grey (the matte) instead of the picture.
     pub fn get_show_matte(&self) -> bool { *self.0.properties.show_matte.borrow() }

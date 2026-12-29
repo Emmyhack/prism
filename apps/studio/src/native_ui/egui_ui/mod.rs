@@ -22,6 +22,7 @@ mod export;
 mod floating;
 mod freeform;
 mod graphics;
+mod guides_ui;
 mod header;
 mod home;
 #[cfg(test)]

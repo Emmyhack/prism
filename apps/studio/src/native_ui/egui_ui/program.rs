@@ -228,6 +228,7 @@ impl Studio {
                     .rect_stroke(inset, 0.0, guide, StrokeKind::Inside);
             }
         }
+        self.program_guides(ui, picture.unwrap_or(well));
         let dropped = self.ui.get_dropped_video_frames();
         if self.ui.get_playing() || dropped > 0 {
             painter.text(
