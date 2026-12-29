@@ -305,6 +305,8 @@ impl NativeExportRuntime {
         }
     }
 
+    /// Insert or Overwrite of the source range, placed by the three- and
+    /// four-point rules (#694).
     pub(super) fn edit_source(&self, ui: &PrismStudio, mode: SourceEditMode) -> Result<(), String> {
         if !ui.get_source_ready() {
             return Err("Select an available source and mark its range first".into());
@@ -314,7 +316,12 @@ impl NativeExportRuntime {
             .get()
             .checked_sub(self.source_in.get())
             .map_err(|e| e.to_string())?;
-        let position = self.playhead.get();
+        let placement = super::three_point::placement(
+            self.playhead.get(),
+            (self.sequence_in.get(), self.sequence_out.get()),
+            duration,
+            self.source_out_marked.get(),
+        )?;
         let commands = {
             let project = self.project.borrow();
             let project = project.as_ref().ok_or("Open a project first")?;
@@ -323,12 +330,13 @@ impl NativeExportRuntime {
                 .values()
                 .nth(usize::try_from(ui.get_selected_media_index()).map_err(|e| e.to_string())?)
                 .ok_or("Select a source first")?;
-            source_edit_commands(
+            // Placed at its timeline length; Fit to Fill then retimes it.
+            let mut commands = source_edit_commands(
                 project,
                 asset.id,
                 self.source_in.get(),
-                duration,
-                position,
+                placement.length,
+                placement.position,
                 mode,
                 &project
                     .active_sequence()
@@ -340,23 +348,40 @@ impl NativeExportRuntime {
                         )
                     })
                     .unwrap_or_default(),
-            )?
+            )?;
+            if placement.fits() {
+                let edit = commands.last().ok_or("No edit to fit")?;
+                let fit = super::three_point::fit_commands(edit, placement, self.source_in.get())?;
+                commands.extend(fit);
+            }
+            commands
         };
-        self.commit_commands(
-            ui,
-            commands,
-            if mode.overwrite {
-                "Overwrite source range"
-            } else {
-                "Insert source range"
-            },
-        )?;
+        let label = match (placement.fits(), mode.overwrite) {
+            (true, _) => "Fit to Fill",
+            (false, true) => "Overwrite source range",
+            (false, false) => "Insert source range",
+        };
+        self.commit_commands(ui, commands, label)?;
         ui.set_selected_clip_index(-1);
         self.update_inspector(ui);
         self.seek_time(
             ui,
-            position.checked_add(duration).map_err(|e| e.to_string())?,
+            placement
+                .position
+                .checked_add(placement.length)
+                .map_err(|e| e.to_string())?,
         );
+        if placement.fits() {
+            ui.set_feedback(
+                format!(
+                    "Fit to Fill at {}",
+                    super::three_point::percent(placement.speed()?)
+                )
+                .into(),
+            );
+        } else if self.sequence_in.get().is_some() || self.sequence_out.get().is_some() {
+            ui.set_feedback(format!("{label} at the sequence marks").into());
+        }
         Ok(())
     }
 

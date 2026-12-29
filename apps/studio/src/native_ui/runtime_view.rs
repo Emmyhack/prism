@@ -49,6 +49,7 @@ impl NativeExportRuntime {
         ui.set_program_ganged_source(false);
         self.source_in.set(RationalTime::ZERO);
         self.source_out.set(RationalTime::ZERO);
+        self.source_out_marked.set(false);
         ui.set_source_ready(false);
         self.update_source_labels(ui);
         // A search from before must not hide the media just opened or imported.
@@ -279,6 +280,7 @@ impl NativeExportRuntime {
         self.source_duration.set(RationalTime::ZERO);
         self.source_in.set(RationalTime::ZERO);
         self.source_out.set(RationalTime::ZERO);
+        self.source_out_marked.set(false);
         ui.set_source_ready(false);
         ui.set_source_preview_size("".into());
         ui.set_source_file_status(

@@ -54,6 +54,8 @@ pub(super) struct NativeExportRuntime {
     pub(super) source_duration: Cell<RationalTime>,
     pub(super) source_in: Cell<RationalTime>,
     pub(super) source_out: Cell<RationalTime>,
+    /// Whether source Out was marked, not just the source end (#694).
+    pub(super) source_out_marked: Cell<bool>,
     pub(super) undo: RefCell<Vec<StudioUndo>>,
     pub(super) redo: RefCell<Vec<StudioUndo>>,
     pub(super) thumbnail_preview: PreviewWorker,
@@ -225,6 +227,7 @@ impl NativeExportRuntime {
             source_duration: Cell::new(RationalTime::ZERO),
             source_in: Cell::new(RationalTime::ZERO),
             source_out: Cell::new(RationalTime::ZERO),
+            source_out_marked: Cell::new(false),
             undo: RefCell::new(Vec::new()),
             redo: RefCell::new(Vec::new()),
             thumbnail_preview: PreviewWorker::with_thumbnails(true),
@@ -576,6 +579,7 @@ impl NativeExportRuntime {
                 }
                 self.source_in.set(RationalTime::ZERO);
                 self.source_out.set(self.source_duration.get());
+                self.source_out_marked.set(false);
                 if let Ok(media) = self.selected_media_id(ui) {
                     self.multicam.in_points.borrow_mut().remove(&media);
                 }
@@ -605,6 +609,7 @@ impl NativeExportRuntime {
                         return Err("Out point must be after In".to_owned());
                     }
                     self.source_out.set(end);
+                    self.source_out_marked.set(true);
                 }
                 self.update_source_labels(ui);
                 Ok(())

@@ -6657,3 +6657,37 @@ which edit should E move?
   the 10 s file and before its first frame; a 2× clip trims twice the
   source; an out point does not run into a clip across a gap; in Trim
   mode an Out ripple moves the edit and Trim mode follows.
+
+## Three- and four-point editing (#694)
+
+**Question.** Insert (,) and Overwrite (.) placed the source range at the
+playhead whatever the sequence marks said, so the three-point editing
+editors rely on was missing: dropping a shot at sequence In, back-timing
+one to end at sequence Out, or filling a marked gap. What should the marks
+do?
+
+**Answer (the recommended design, chosen 2026-12-29), following
+Premiere.**
+- **No sequence marks:** at the playhead, source In to Out, as before.
+- **Sequence In only:** at sequence In.
+- **Sequence Out only:** back-timed, so the source range ends at sequence
+  Out; refused when it would start before 0.
+- **Sequence In and Out, source Out not marked:** fills In to Out with
+  source from source In.
+- **Four marks with different lengths: Fit to Fill.** The source range is
+  placed over the sequence range and its speed changed so it fits exactly,
+  picture and linked sound alike: Premiere's default four-point choice,
+  without its dialog (undo is one step away). The trim and speed change
+  that shorten the clip go first, so it never overlaps a neighbour.
+  Refused outside 10% to 1000%. Four marks of equal length edit normally.
+- **Marked Out.** Source Out counts as marked once Mark Out is used, until
+  Clear Marks or another source is chosen; the default Out (the source's
+  end) does not.
+- One undoable step; the playhead goes to the end of the new clip, the
+  marks stay, and the feedback names the rule ("Fit to Fill at 150%",
+  "Overwrite source range at the sequence marks").
+- **Tests.** `three_point.rs` unit tests cover every mark combination and
+  the percentages. `three_point_tests.rs` overwrites 6 s into 4 s at 150%
+  and inserts 2 s into 4 s at 50%, picture and sound, in one undo step,
+  with the playhead at the end; refuses 1200%; back-times to sequence Out;
+  fills In to Out from source In; and places from In alone.
