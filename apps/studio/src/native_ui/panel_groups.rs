@@ -25,13 +25,14 @@ pub(crate) const UPPER: [&str; 10] = [
 
 /// The Project group's panels other than its anchor, the Project panel
 /// (`Media`), by tab ID.
-pub(crate) const LOWER: [&str; 14] = [
+pub(crate) const LOWER: [&str; 15] = [
     "Markers",
     "Captions",
     "Text",
     "Effects",
     "Metadata",
     "Info",
+    "Shots",
     "History",
     "Events",
     "Sequence Index",

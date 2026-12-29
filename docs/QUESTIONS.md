@@ -7200,3 +7200,50 @@ The recommended design, chosen 2026-12-29.
   - In a window: Undo moved to Ctrl/⌘ U undoes by U in the Export
     workspace, Ctrl/⌘ Z does nothing, Ctrl/⌘ S still saves, and Reset
     brings Ctrl/⌘ Z back.
+
+## Shots panel (#729)
+
+The recommended design, chosen 2026-12-29.
+
+- **What a shot is.** A video clip of the active sequence that is on top
+  at its own middle: on a visible video track, enabled, not an adjustment
+  layer, and not covered there by an enabled clip on a higher video
+  track. Cards are in timeline order.
+- **The Shots tab** sits in the browser group beside Effects, so it is at
+  hand in the Colour workspace.
+  - Each card shows the sequence frame at the shot's middle (the first
+    frame at or before it), rendered as export renders it, so the grade,
+    the shot's transform and anything layered over it show.
+  - It also shows the clip's name and timecode. A violet dot and "Graded"
+    mark a shot with colour effects. "Rendering…" or "Could not render"
+    shows until a picture comes.
+- **Rendering.** One shot at a time, on a background thread, at the
+  canvas size into the session's temporary folder, with the card keeping
+  a 320-pixel-wide copy.
+  - A shot's picture is kept by a hash of its clip, effects, blend mode
+    and middle, so an edit renders again only the shots whose look it
+    changes. A change on another layer over a shot shows after Refresh,
+    which renders every card again.
+- **Going to a shot.** A click selects the shot's clip and moves the
+  playhead to its middle, so the Colour panel, Program and the scopes
+  show it.
+- **Reference matching.** Right-click › Use as Reference holds the
+  shot's full rendered frame as the reference, as Hold does with the
+  Program frame. Compare and Match to Reference then work against that
+  shot without playing to it first, which was open under "Colour panel:
+  Colour Match".
+- **Copying grades.**
+  - Copy Grade takes the shot's colour effects: Basic Correction, Tone,
+    Curves, Colour Wheels, Vignette, Hue/Saturation, HSL Secondary,
+    Colour Match and LUTs.
+  - Paste Grade gives a shot those effects in place of its own colour
+    effects, keeping its other effects in order with the grade after
+    them. When the shot is part of the selection, every selected shot
+    gets it. Either way it is one undoable step.
+  - Copying a shot with no grade and pasting it removes grades.
+- **Tests:**
+  - In a window: three shots in order, a card click going to its shot,
+    a grade copied and pasted (keeping a blur), pasting onto two
+    selected shots, and one undo per paste.
+  - Real media: a shot's picture and frame render in the background, and
+    Refresh forgets them.

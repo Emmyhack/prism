@@ -2071,6 +2071,21 @@
     "A title needs text or a shape": "Un titre a besoin de texte ou d'une forme",
     "Codec": "Codec",
     "The trimmed pictures' codec; sound is always 24-bit": "Le codec des images découpées ; le son est toujours en 24 bits",
-    "Trim to used ranges (re-encoded, keeping timecode)": "Découper aux plages utilisées (réencodé, timecode conservé)"
+    "Trim to used ranges (re-encoded, keeping timecode)": "Découper aux plages utilisées (réencodé, timecode conservé)",
+    "Click to grade this shot; right-click to use it as the reference or copy its grade": "Cliquez pour étalonner ce plan ; clic droit pour l'utiliser comme référence ou copier son étalonnage",
+    "Copy Grade": "Copier l'étalonnage",
+    "Could not render": "Rendu impossible",
+    "Every shot's graded frame: go shot to shot, match and copy grades": "L'image étalonnée de chaque plan : passer d'un plan à l'autre, faire correspondre et copier les étalonnages",
+    "Graded": "Étalonné",
+    "Hold this shot's frame for Compare and Match to Reference": "Garder l'image de ce plan pour Comparer et Faire correspondre à la référence",
+    "Holding {} as the reference": "{} est gardé comme référence",
+    "No shots: put video clips in the sequence.": "Aucun plan : placez des clips vidéo dans la séquence.",
+    "Paste Grade": "Coller l'étalonnage",
+    "Render every shot's picture again": "Refaire le rendu de l'image de chaque plan",
+    "Rendering…": "Rendu…",
+    "Replace this shot's colour effects (or every selected shot's) with the copied grade": "Remplacer les effets de couleur de ce plan (ou de chaque plan sélectionné) par l'étalonnage copié",
+    "Shots": "Plans",
+    "Use as Reference": "Utiliser comme référence",
+    "{} shots": "{} plans"
   }
 }

@@ -40,6 +40,21 @@ impl Studio {
         true
     }
 
+    /// Holds `image` as the reference frame (#729), as Hold does with the
+    /// Program frame.
+    pub(super) fn hold_reference(&self, ui: &Ui, image: Image) -> bool {
+        let Some(project) = self.reference_project() else {
+            return false;
+        };
+        ui.data_mut(|data| {
+            data.insert_temp(
+                Id::new("reference-frame"),
+                ReferenceFrame { project, image },
+            );
+        });
+        true
+    }
+
     pub(super) fn reference_frame(&self, ui: &Ui) -> Option<Image> {
         let project = self.reference_project();
         let id = Id::new("reference-frame");

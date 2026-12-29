@@ -36,6 +36,20 @@ fn format(ids: &BTreeSet<String>) -> String {
     ids.iter().cloned().collect::<Vec<_>>().join(",")
 }
 
+/// The selected clips: the multiselection with the primary selected clip.
+pub(super) fn selected_ids(project: &Project, ui: &PrismStudio) -> BTreeSet<ClipId> {
+    let chosen = parse(&ui.get_selected_clips());
+    let mut ids: BTreeSet<ClipId> = clips(project)
+        .into_iter()
+        .filter(|clip| chosen.contains(&key(clip.clip_id)))
+        .map(|clip| clip.clip_id)
+        .collect();
+    if let Some(primary) = clip_at(project, ui.get_selected_clip_index()) {
+        ids.insert(primary.clip_id);
+    }
+    ids
+}
+
 /// Every clip of the first sequence in timeline-model order.
 fn clips(project: &Project) -> Vec<ClipRef> {
     project

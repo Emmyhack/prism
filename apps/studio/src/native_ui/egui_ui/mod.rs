@@ -81,6 +81,7 @@ mod scene_dialog;
 mod scope_tests;
 mod scope_view;
 pub(super) mod shared_media;
+mod shots_panel;
 mod sound;
 mod source_comparison;
 mod source_transcript_view;

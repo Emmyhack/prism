@@ -197,6 +197,7 @@ impl Studio {
             "Graphics" => self.graphics_panel(ui, body),
             "Text" => self.text_panel(ui, body),
             "Effects" => self.effects_browser(ui, body),
+            "Shots" => self.shots_panel(ui, body),
             "Metadata" => self.metadata_panel(ui, body),
             "Info" => self.project_info(ui, body),
             "History" => self.history_list(ui, body),
