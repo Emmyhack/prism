@@ -19,6 +19,9 @@ pub(in crate::native_ui) struct LayoutProbe {
     #[cfg(test)]
     pub(in crate::native_ui) floating: Vec<(String, Rect)>,
     pub(super) program_compare: Option<Rect>,
+    /// The picture the custom guides were drawn over (#712).
+    #[cfg(test)]
+    pub(in crate::native_ui) guide_picture: Option<Rect>,
     /// Trim mode's outgoing and incoming pictures (#710).
     #[cfg(test)]
     pub(in crate::native_ui) trim_pictures: [Option<Rect>; 2],

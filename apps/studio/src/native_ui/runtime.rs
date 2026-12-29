@@ -34,6 +34,9 @@ pub(super) struct NativeExportRuntime {
     /// Where your metadata sets are kept, and the sets once read.
     pub(super) metadata_set_store: RefCell<Option<PathBuf>>,
     pub(super) metadata_sets: RefCell<Option<Vec<crate::metadata_sets::MetadataSet>>>,
+    /// Where your guide sets are kept, and the sets once read (#712).
+    pub(super) guide_set_store: RefCell<Option<PathBuf>>,
+    pub(super) guide_sets: RefCell<Option<Vec<crate::guide_sets::GuideSet>>>,
     pub(super) insights: RefCell<super::media_insight_ui::InsightState>,
     pub(super) insight_store: RefCell<Option<PathBuf>>,
     /// The open Trim mode session, if any.
@@ -268,6 +271,8 @@ impl NativeExportRuntime {
                 crate::metadata_sets::default_store()
             })),
             metadata_sets: RefCell::new(None),
+            guide_set_store: RefCell::new(outside_tests(None, crate::guide_sets::default_store)),
+            guide_sets: RefCell::new(None),
             insights: RefCell::default(),
             insight_store: RefCell::new(outside_tests(None, crate::media_insights::default_store)),
             speller: RefCell::default(),
@@ -734,6 +739,7 @@ impl NativeExportRuntime {
                 self.project_manager_command(manager, ui)
             }
             multicam if multicam.starts_with("multicam.") => self.multicam_command(multicam, ui),
+            guides if guides.starts_with("guides.") => self.guide_command(guides, ui),
             "view.track_volume" => {
                 self.show_track_volume.set(!self.show_track_volume.get());
                 ui.set_feedback(

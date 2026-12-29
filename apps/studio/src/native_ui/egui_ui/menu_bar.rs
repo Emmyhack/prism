@@ -15,6 +15,9 @@ pub(super) enum Act {
     Command(&'static str),
     Workspace(&'static str),
     Preset(&'static str),
+    /// A saved guide set, by index (#712).
+    GuideSet(usize),
+    DeleteGuideSet(usize),
     /// A saved workspace, by index.
     Saved(usize),
     DeleteSaved(usize),
@@ -685,6 +688,57 @@ impl Studio {
         ]
     }
 
+    /// View › Guides (#712).
+    fn guides_menu(&self) -> Vec<Entry> {
+        let any = !self.ui.get_custom_guides().is_empty();
+        let sets = self.runtime.guide_sets();
+        vec![
+            check(
+                "Show Guides",
+                self.ui.get_custom_guides_shown(),
+                true,
+                C("guides.toggle_show"),
+            ),
+            item("Add Horizontal Guide", true, C("guides.add_horizontal")),
+            item("Add Vertical Guide", true, C("guides.add_vertical")),
+            check(
+                "Lock Guides",
+                self.ui.get_custom_guides_locked(),
+                true,
+                C("guides.toggle_lock"),
+            ),
+            item("Clear Guides", any, C("guides.clear")),
+            S,
+            item("Save Guide Set…", any, C("guides.save_dialog")),
+            Entry::Submenu(
+                "Apply Guide Set",
+                sets.iter()
+                    .enumerate()
+                    .map(|(index, set)| Entry::Item {
+                        label: set.name.clone(),
+                        shortcut: "",
+                        enabled: true,
+                        checked: None,
+                        act: Act::GuideSet(index),
+                    })
+                    .collect(),
+            ),
+            Entry::Submenu(
+                "Delete Guide Set",
+                sets.iter()
+                    .enumerate()
+                    .map(|(index, set)| Entry::Item {
+                        label: set.name.clone(),
+                        shortcut: "",
+                        enabled: true,
+                        checked: None,
+                        act: Act::DeleteGuideSet(index),
+                    })
+                    .collect(),
+            ),
+        ]
+    }
+
     fn view_menu(&self) -> Vec<Entry> {
         vec![
             keyed("Command Palette…", "Ctrl/⌘ Shift P", true, Act::Palette),
@@ -695,6 +749,7 @@ impl Studio {
                 true,
                 Act::SafeMargins,
             ),
+            Entry::Submenu("Guides", self.guides_menu()),
             check("Show Matte", self.ui.get_show_matte(), true, Act::Matte),
             check(
                 "Scope Overlay on Program",
@@ -923,6 +978,12 @@ impl Studio {
             Act::Preset(id) => self
                 .ui
                 .invoke_command_invoked(format!("workspace.{id}").into()),
+            Act::GuideSet(index) => self
+                .ui
+                .invoke_command_invoked(format!("guides.set.apply.{index}").into()),
+            Act::DeleteGuideSet(index) => self
+                .ui
+                .invoke_command_invoked(format!("guides.set.delete.{index}").into()),
             Act::Saved(index) => self
                 .ui
                 .invoke_command_invoked(format!("workspace.saved.{index}").into()),

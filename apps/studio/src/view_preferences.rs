@@ -96,6 +96,26 @@ impl ProjectPanelLayout {
     }
 }
 
+/// One Program monitor guide (`docs/QUESTIONS.md`, "Custom guides
+/// (#712)"): a line across the picture at a fraction of its width (vertical)
+/// or height (horizontal).
+#[derive(Clone, Copy, Debug, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub(crate) struct Guide {
+    pub vertical: bool,
+    /// From the left or top, 0 to 1.
+    pub at: f32,
+}
+
+impl Guide {
+    /// Most guides one view keeps.
+    pub(crate) const LIMIT: usize = 32;
+
+    pub(crate) fn valid(self) -> bool {
+        self.at.is_finite() && (0.0..=1.0).contains(&self.at)
+    }
+}
+
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase", default)]
 #[allow(clippy::struct_excessive_bools)]
@@ -116,6 +136,12 @@ pub(crate) struct ViewPreferences {
     pub caption_background: bool,
     pub caption_alignment: u8,
     pub guides: bool,
+    /// Your Program monitor guides (#712).
+    pub custom_guides: Vec<Guide>,
+    /// Whether they are shown.
+    pub custom_guides_shown: bool,
+    /// Whether they are locked against dragging.
+    pub custom_guides_locked: bool,
     /// Ordered Program transport commands. None follows the default layout.
     pub program_buttons: Option<Vec<String>>,
     pub project_panel: ProjectPanelLayout,
@@ -174,6 +200,9 @@ impl Default for ViewPreferences {
             caption_background: true,
             caption_alignment: 1,
             guides: false,
+            custom_guides: Vec::new(),
+            custom_guides_shown: true,
+            custom_guides_locked: false,
             program_buttons: None,
             project_panel: ProjectPanelLayout::default(),
             media_sort: 0,
@@ -264,6 +293,8 @@ impl ViewPreferences {
                 .is_some_and(|layout| !crate::native_ui::program_toolbar::valid_layout(layout))
             || self.targeted_tracks.len() > 256
             || !self.targeted_tracks.iter().all(|id| is_canonical_uuid(id))
+            || self.custom_guides.len() > Guide::LIMIT
+            || !self.custom_guides.iter().all(|guide| guide.valid())
             || self.track_heights.len() > 256
             || !self.track_heights.iter().all(|(id, height)| {
                 is_canonical_uuid(id) && crate::native_ui::track_heights::HEIGHTS.contains(height)

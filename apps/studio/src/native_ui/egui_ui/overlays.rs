@@ -568,8 +568,12 @@ impl Studio {
         let deleting = self.ui.get_sequence_dialog().as_str() == "delete";
         // Rename Track (#629): a blank name clears the track's name.
         let track = self.ui.get_sequence_dialog().as_str() == "rename-track";
+        // Save Guide Set (#712): a name for the guides.
+        let guides = self.ui.get_sequence_dialog().as_str() == "save-guides";
         let title = if deleting {
             en("Delete Sequence")
+        } else if guides {
+            en("Save Guide Set")
         } else if track {
             en("Rename Track")
         } else {
@@ -619,7 +623,13 @@ impl Studio {
             ),
             &self.icons,
             &mut text,
-            if track { "Track name" } else { "Sequence name" },
+            if guides {
+                "Guide set name"
+            } else if track {
+                "Track name"
+            } else {
+                "Sequence name"
+            },
             false,
             slot.width(),
         );
@@ -635,7 +645,9 @@ impl Studio {
             close(self);
         } else if named && (ok || submitted(ui, &response)) {
             self.ui.invoke_command_invoked(
-                if track {
+                if guides {
+                    "guides.save_set"
+                } else if track {
                     "track.rename"
                 } else {
                     "sequence.rename"

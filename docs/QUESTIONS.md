@@ -6884,3 +6884,32 @@ two-up respond to a drag?
   right (out point ten frames later, rippled), the incoming picture 30
   points left (in point five frames earlier), one undo step each, and
   checks a click only picks the side.
+
+## Custom guides (#712)
+
+**Question.** The Program monitor offered fixed safe margins only.
+Premiere adds guides you place, drag and lock, and saves them as
+templates. How should Prism do custom guides?
+
+**Answer (the recommended design, chosen 2026-12-29).**
+- **View › Guides:** Show Guides, Add Horizontal Guide, Add Vertical
+  Guide, Lock Guides, Clear Guides, then Save Guide Set…, Apply Guide Set
+  and Delete Guide Set. All are in the command palette too.
+- A new guide goes to the middle of the picture, else the first free
+  third or quarter for its direction. Guides are lines across the Program
+  picture (the whole monitor until a frame shows) in Prism's accent.
+- **Unlocked guides drag** along the picture, and dragging one off the
+  picture removes it. Hovering shows its place, such as "Vertical guide
+  25.0%". Lock Guides stops dragging.
+- Guides, Show and Lock are kept with the project's view preferences
+  (no project schema change) and aren't in undo, like other view state.
+  Up to 32 guides.
+- **Guide sets** are named in a small dialog (suggesting "Guides 1") and
+  kept in `guide-sets.json` beside the recent-projects list, so any
+  project can apply them; a set of the same name is replaced. Up to 20.
+- **Tests.** `guides_tests.rs` adds guides from the commands (thirds after
+  the middle), saves and applies a set from another project's runtime,
+  deletes it, keeps guides and Lock in the view, and in a real window
+  drags a guide, finds it held while locked, and drags it off to remove
+  it. `guide_sets.rs` round-trips the file, replaces by name and stops at
+  the limit.
