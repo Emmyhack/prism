@@ -79,6 +79,9 @@ pub(in crate::native_ui) struct LayoutProbe {
     pub(in crate::native_ui) show_matte: Option<Rect>,
     #[cfg(test)]
     pub(in crate::native_ui) title_roll: Option<Rect>,
+    /// The Scale row's Key button in a title's Keyframes section.
+    #[cfg(test)]
+    pub(in crate::native_ui) title_scale_key: Option<Rect>,
     #[cfg(test)]
     pub(in crate::native_ui) limit_next_effect: Option<Rect>,
     #[cfg(test)]

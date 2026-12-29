@@ -2033,6 +2033,11 @@
     "Jump to the following edit on any shown track": "Aller au point de montage suivant sur toute piste affichée",
     "Jump to the preceding edit on any shown track": "Aller au point de montage précédent sur toute piste affichée",
     "Jump to the following edit on the targeted tracks, or any track when none is targeted": "Aller au point de montage suivant sur les pistes ciblées, ou sur toute piste si aucune n'est ciblée",
-    "Jump to the preceding edit on the targeted tracks, or any track when none is targeted": "Aller au point de montage précédent sur les pistes ciblées, ou sur toute piste si aucune n'est ciblée"
+    "Jump to the preceding edit on the targeted tracks, or any track when none is targeted": "Aller au point de montage précédent sur les pistes ciblées, ou sur toute piste si aucune n'est ciblée",
+    "Add or remove a keyframe at the playhead": "Ajouter ou supprimer une image clé à la tête de lecture",
+    "Clear Keyframes": "Effacer les images clés",
+    "Key": "Clé",
+    "Keyframes count from the title's start and add to its moves in and out. Apply Title saves them.": "Les images clés comptent depuis le début du titre et s'ajoutent à ses entrées et sorties. Appliquer le titre les enregistre.",
+    "Move the playhead into the title to key its position, scale and opacity.": "Placez la tête de lecture dans le titre pour animer sa position, son échelle et son opacité."
   }
 }

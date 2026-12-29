@@ -116,6 +116,7 @@ pub(super) fn read(
                 shadow: shadow(shadow_values),
                 shapes: Vec::new(),
                 animation: prism_project::TitleAnimation::NONE,
+                keyframes: Vec::new(),
             },
         );
     }
