@@ -250,11 +250,13 @@ fn render_title(
     style: &TitleStyle,
     time: RationalTime,
 ) -> Result<(), TitleRenderError> {
-    let state = style.animation.state_at(title.start, title.duration, time);
+    let state = style.state_at(title.start, title.duration, time);
     if state.opacity <= 0.0 || state.scale <= 0.0 {
         return Ok(());
     }
-    if state.opacity >= 1.0 && state.scale >= 1.0 {
+    // Fully opaque and at its own size, it draws straight onto the frame;
+    // keyframes may also make it larger (#714).
+    if state.opacity >= 1.0 && (state.scale - 1.0).abs() <= f32::EPSILON {
         return draw_title(frame, title, style, &state).map(|_| ());
     }
     let mut layer = CpuFrame::transparent(frame.width, frame.height)
@@ -884,6 +886,58 @@ mod tests {
             },
             ..TitleStyle::DEFAULT
         })
+    }
+
+    #[test]
+    fn keyframes_fade_grow_and_move_a_title() -> Result<(), Box<dyn std::error::Error>> {
+        use prism_project::{KeyframeInterpolation, TitleKeyframe, TitleProperty};
+        // The title starts at 2 s; keyframe times count from there.
+        let key =
+            |property, tenths: i64, value| -> Result<TitleKeyframe, prism_timeline::TimeError> {
+                Ok(TitleKeyframe {
+                    property,
+                    time: RationalTime::new(tenths, 10)?,
+                    value,
+                    interpolation: KeyframeInterpolation::Linear,
+                })
+            };
+        let keyed = |keys: Vec<TitleKeyframe>| TitleStyle {
+            keyframes: keys,
+            ..TitleStyle::DEFAULT
+        };
+        let still = animated(&TitleStyle::DEFAULT, 10)?;
+        // Opacity 0 → 1 over the first second: hidden, then half, then all.
+        let fade = keyed(vec![
+            key(TitleProperty::Opacity, 0, 0.0)?,
+            key(TitleProperty::Opacity, 10, 1.0)?,
+        ]);
+        assert!(coverage(&animated(&fade, 0)?) <= 0.0);
+        let half = coverage(&animated(&fade, 5)?);
+        assert!(half > 0.0 && half < coverage(&still), "{half}");
+        assert_eq!(animated(&fade, 10)?.pixels, still.pixels, "at rest");
+        // Scale 2 draws larger than as set, so not by the fast path.
+        let grown = coverage(&animated(
+            &keyed(vec![key(TitleProperty::Scale, 0, 2.0)?]),
+            10,
+        )?);
+        assert!(grown > coverage(&still) * 2.0, "{grown}");
+        // Position Y −0.25 lifts it a quarter of the frame (45 of 180 rows).
+        let bounds = |frame: &CpuFrame| {
+            frame
+                .pixels
+                .iter()
+                .enumerate()
+                .filter(|(_, pixel)| pixel.alpha > 0.0)
+                .map(|(index, _)| index / frame.width)
+                .min()
+        };
+        let lifted = animated(&keyed(vec![key(TitleProperty::PositionY, 0, -0.25)?]), 10)?;
+        let (top, moved) = (
+            bounds(&still).ok_or("still")?,
+            bounds(&lifted).ok_or("lifted")?,
+        );
+        assert!(top.abs_diff(moved + 45) <= 1, "{top} {moved}");
+        Ok(())
     }
 
     #[test]

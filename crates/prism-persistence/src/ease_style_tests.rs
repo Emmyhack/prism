@@ -61,6 +61,27 @@ fn style() -> TitleStyle {
         }),
         shapes: Vec::new(),
         animation: prism_project::TitleAnimation::NONE,
+        // Title keyframes (#714), each ease a stored one.
+        keyframes: vec![
+            prism_project::TitleKeyframe {
+                property: prism_project::TitleProperty::PositionY,
+                time: RationalTime::new(1, 2).unwrap_or(RationalTime::ZERO),
+                value: -0.125,
+                interpolation: prism_project::KeyframeInterpolation::Hold,
+            },
+            prism_project::TitleKeyframe {
+                property: prism_project::TitleProperty::Scale,
+                time: RationalTime::ZERO,
+                value: 1.0,
+                interpolation: prism_project::KeyframeInterpolation::EaseOut,
+            },
+            prism_project::TitleKeyframe {
+                property: prism_project::TitleProperty::Scale,
+                time: RationalTime::from_integer(1),
+                value: 1.5,
+                interpolation: prism_project::KeyframeInterpolation::Linear,
+            },
+        ],
     }
 }
 
@@ -166,7 +187,8 @@ fn eases_and_title_styles_round_trip_and_migrate_from_v38() -> TestResult {
     // A v38 project: no ease or style tables. Keyframes keep the built-in
     // ease they were stored with, and titles are plain.
     connection.execute_batch(
-        "DROP TABLE clip_keyframe_ease; DROP TABLE title_style; PRAGMA user_version = 38;",
+        "DROP TABLE clip_keyframe_ease; DROP TABLE title_style; DROP TABLE title_keyframe; \
+         PRAGMA user_version = 38;",
     )?;
     let migrated = crate::load_from_connection(&connection)?;
     assert!(

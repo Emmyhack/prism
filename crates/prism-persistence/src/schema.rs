@@ -154,6 +154,7 @@ pub(super) fn initialize(connection: &Connection) -> Result<(), PersistenceError
     connection.execute_batch(super::keyframe_ease::TABLE)?;
     connection.execute_batch(super::title_styles::TABLE)?;
     connection.execute_batch(super::title_shapes::TABLE)?;
+    connection.execute_batch(super::title_keyframes::TABLE)?;
     connection.execute_batch(super::caption_styles::TABLE)?;
     connection.execute_batch(super::caption_tracks::TABLES)?;
     connection.execute_batch(super::caption_tracks::SHOWN_TABLE)?;
@@ -717,6 +718,12 @@ pub(super) fn upgrade_storage_schema(connection: &Connection) -> Result<(), Pers
         // Clip Enable (#682): every older clip is enabled.
         connection.execute_batch(super::clip_enable::TABLE)?;
         connection.execute_batch("PRAGMA user_version = 73;")?;
+    }
+    let version: u32 = connection.query_row("PRAGMA user_version", [], |row| row.get(0))?;
+    if version == 73 {
+        // Title keyframes (#714): older titles have none.
+        connection.execute_batch(super::title_keyframes::TABLE)?;
+        connection.execute_batch("PRAGMA user_version = 74;")?;
     }
     Ok(())
 }

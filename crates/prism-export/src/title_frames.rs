@@ -96,7 +96,7 @@ pub(super) fn render_animated_title(
             } else {
                 frame_time(index, frame_rate)?
             };
-            let state = style.animation.state_at(title.start, title.duration, time);
+            let state = style.state_at(title.start, title.duration, time);
             if drawn
                 .as_ref()
                 .is_none_or(|(previous, _)| *previous != state)

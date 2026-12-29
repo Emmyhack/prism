@@ -11,6 +11,7 @@ use super::{
     TitleShape,
 };
 use prism_core::TitleId;
+use prism_timeline::RationalTime;
 use std::collections::{BTreeMap, BTreeSet};
 
 /// A shadow cast by a title's letters.
@@ -49,6 +50,9 @@ pub struct TitleStyle {
     pub shapes: Vec<TitleShape>,
     /// How the title moves in, out and across the frame.
     pub animation: TitleAnimation,
+    /// Free keyframes of its position, scale and opacity (#714), in
+    /// property then time order, on top of `animation`.
+    pub keyframes: Vec<crate::TitleKeyframe>,
 }
 
 impl TitleStyle {
@@ -63,7 +67,42 @@ impl TitleStyle {
         shadow: None,
         shapes: Vec::new(),
         animation: TitleAnimation::NONE,
+        keyframes: Vec::new(),
     };
+
+    /// Whether the title changes over time: moves, a roll or crawl, or
+    /// keyframes.
+    #[must_use]
+    pub fn is_animated(&self) -> bool {
+        self.animation.is_animated() || !self.keyframes.is_empty()
+    }
+
+    /// How a title starting at `start` and lasting `duration` looks at
+    /// `time`: its moves, with its keyframed position added and its
+    /// keyframed scale and opacity multiplied in.
+    #[must_use]
+    pub fn state_at(
+        &self,
+        start: RationalTime,
+        duration: RationalTime,
+        time: RationalTime,
+    ) -> crate::TitleAnimationState {
+        let mut state = self.animation.state_at(start, duration, time);
+        if self.keyframes.is_empty() {
+            return state;
+        }
+        let local = time
+            .checked_sub(start)
+            .unwrap_or(RationalTime::ZERO)
+            .max(RationalTime::ZERO)
+            .min(duration);
+        let value = |property| crate::title_keyframes::value_at(&self.keyframes, property, local);
+        state.slide[0] += value(crate::TitleProperty::PositionX);
+        state.slide[1] += value(crate::TitleProperty::PositionY);
+        state.scale *= value(crate::TitleProperty::Scale);
+        state.opacity = (state.opacity * value(crate::TitleProperty::Opacity)).clamp(0.0, 1.0);
+        state
+    }
 
     /// Whether every setting is finite and in range.
     #[must_use]
@@ -82,6 +121,7 @@ impl TitleStyle {
             && self.shapes.len() <= MAX_TITLE_SHAPES
             && self.shapes.iter().all(TitleShape::is_valid)
             && self.animation.is_valid()
+            && crate::title_keyframes::keyframes_valid(&self.keyframes)
     }
 
     /// The text as drawn: in capitals when `all_caps` is set.

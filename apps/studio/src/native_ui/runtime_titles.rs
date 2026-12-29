@@ -192,6 +192,16 @@ impl NativeExportRuntime {
         }
     }
 
+    /// The playhead as time into the selected title, for its keyframes
+    /// (#714): `None` without a title or while the playhead is outside it.
+    pub(super) fn title_keyframe_time(&self, ui: &PrismStudio) -> Option<RationalTime> {
+        let index = usize::try_from(ui.get_selected_title_index()).ok()?;
+        let project = self.project.borrow();
+        let title = project.as_ref()?.active_sequence()?.titles.get(index)?;
+        let local = self.playhead.get().checked_sub(title.start).ok()?;
+        (local.is_non_negative() && local < title.duration).then_some(local)
+    }
+
     pub(super) fn apply_title(&self, ui: &PrismStudio) -> Result<(), String> {
         let index = usize::try_from(ui.get_selected_title_index())
             .map_err(|_| "Select a title first".to_owned())?;

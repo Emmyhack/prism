@@ -1203,7 +1203,7 @@ impl TitleLayerFiles {
                 .get(&title.id)
                 .cloned()
                 .unwrap_or_default();
-            if style.animation.is_animated() {
+            if style.is_animated() {
                 let path = temporary_output.with_extension(format!("title-{index}.mkv"));
                 files.layers.push(TitleLayer {
                     path: path.clone(),

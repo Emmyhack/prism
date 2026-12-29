@@ -294,7 +294,86 @@ impl From<&prism_project::TitleStyle> for TitleStyleDto {
                 .animation
                 .is_animated()
                 .then(|| style.animation.into()),
+            keyframes: style.keyframes.iter().map(TitleKeyframeDto::from).collect(),
         }
+    }
+}
+
+/// A title property keyframes animate (#714).
+#[derive(Clone, Copy, Debug, Deserialize, Serialize, PartialEq, Eq)]
+#[serde(rename_all = "camelCase")]
+pub enum TitlePropertyDto {
+    /// Shift right in frame widths, -2 to 2.
+    PositionX,
+    /// Shift down in frame heights, -2 to 2.
+    PositionY,
+    /// Size, 0 to 10 (1 as set).
+    Scale,
+    /// Opacity, 0 to 1.
+    Opacity,
+}
+
+/// One title keyframe on the wire, its time from the title's start.
+#[derive(Clone, Debug, Deserialize, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct TitleKeyframeDto {
+    /// The animated property.
+    pub property: TitlePropertyDto,
+    /// Time from the title's start.
+    pub time: RationalTimeDto,
+    /// The value there.
+    pub value: f32,
+    /// How it moves to the next; linear when left out. Not a bezier.
+    #[serde(default = "linear")]
+    pub interpolation: super::keyframe_dtos::KeyframeInterpolationDto,
+}
+
+const fn linear() -> super::keyframe_dtos::KeyframeInterpolationDto {
+    super::keyframe_dtos::KeyframeInterpolationDto::Linear
+}
+
+impl From<&prism_project::TitleKeyframe> for TitleKeyframeDto {
+    fn from(key: &prism_project::TitleKeyframe) -> Self {
+        use super::keyframe_dtos::KeyframeInterpolationDto as Ease;
+        use prism_project::{KeyframeInterpolation, TitleProperty};
+        Self {
+            property: match key.property {
+                TitleProperty::PositionX => TitlePropertyDto::PositionX,
+                TitleProperty::PositionY => TitlePropertyDto::PositionY,
+                TitleProperty::Scale => TitlePropertyDto::Scale,
+                TitleProperty::Opacity => TitlePropertyDto::Opacity,
+            },
+            time: super::clipboard_dtos::time(key.time),
+            value: key.value,
+            interpolation: match key.interpolation {
+                KeyframeInterpolation::Hold => Ease::Hold,
+                KeyframeInterpolation::Linear => Ease::Linear,
+                KeyframeInterpolation::EaseIn => Ease::EaseIn,
+                KeyframeInterpolation::EaseOut => Ease::EaseOut,
+                KeyframeInterpolation::EaseInOut | KeyframeInterpolation::Bezier(_) => {
+                    Ease::EaseInOut
+                }
+            },
+        }
+    }
+}
+
+impl TryFrom<TitleKeyframeDto> for prism_project::TitleKeyframe {
+    type Error = ProtocolError;
+
+    fn try_from(value: TitleKeyframeDto) -> Result<Self, Self::Error> {
+        use prism_project::TitleProperty;
+        Ok(Self {
+            property: match value.property {
+                TitlePropertyDto::PositionX => TitleProperty::PositionX,
+                TitlePropertyDto::PositionY => TitleProperty::PositionY,
+                TitlePropertyDto::Scale => TitleProperty::Scale,
+                TitlePropertyDto::Opacity => TitleProperty::Opacity,
+            },
+            time: value.time.try_into()?,
+            value: value.value,
+            interpolation: value.interpolation.into(),
+        })
     }
 }
 
@@ -329,6 +408,9 @@ pub struct TitleStyleDto {
     /// How the title moves in, out and across; none when left out.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub animation: Option<super::title_animation_dtos::TitleAnimationDto>,
+    /// Keyframes of position, scale and opacity; none when left out.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub keyframes: Vec<TitleKeyframeDto>,
 }
 
 const fn unit() -> f32 {
@@ -358,6 +440,11 @@ impl TryFrom<TitleStyleDto> for prism_project::TitleStyle {
                 .map(TryInto::try_into)
                 .transpose()?
                 .unwrap_or_default(),
+            keyframes: value
+                .keyframes
+                .into_iter()
+                .map(TryInto::try_into)
+                .collect::<Result<_, _>>()?,
         })
     }
 }

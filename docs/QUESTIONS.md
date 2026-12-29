@@ -6913,3 +6913,36 @@ templates. How should Prism do custom guides?
   drags a guide, finds it held while locked, and drags it off to remove
   it. `guide_sets.rs` round-trips the file, replaces by name and stops at
   the limit.
+
+## Title keyframes (#714)
+
+The recommended design, chosen 2026-12-29.
+
+- **Keyframes of a title's Position X, Position Y, Scale and Opacity**
+  are kept in its style, timed from the title's start, with the built-in
+  eases (Hold, Linear, Ease In, Ease Out, Ease In and Out). A custom
+  Bezier ease is refused, since the store keeps named eases only.
+- **They add to the moves.** Position (in frame widths and heights,
+  -2 to 2) adds to a slide and to a roll or crawl. Scale (0 to 10) and
+  opacity (0 to 1) multiply the moves' own values. Without keyframes a
+  property is at rest (0, 100%, 100%).
+- One renderer draws them in the Program monitor, the CPU title export and
+  the GPU export. A title larger than its set size is scaled as a layer.
+- **Properties › Keyframes** shows each property's value at the
+  playhead:
+  - Changing a value keys it there.
+  - **Key** adds or removes the keyframe at the playhead.
+  - **Clear Keyframes** removes them all.
+  - With the playhead outside the title, the section says to move it in.
+  - Like the rest of the title, keyframes are saved by Apply Title as one
+    undoable step.
+- **Storage.** A `title_keyframe` table (schema v74); v73 files open
+  with none. Scripts read and write `keyframes` in a title's style.
+- **Tests:**
+  - `title_keyframes` (project): evaluates, validates and replaces
+    keyframes.
+  - prism-render: the title is hidden, half shown and whole as its opacity
+    keys say, drawn larger at 200%, and lifted a quarter of the frame.
+  - Persistence: keyframes round-trip, and a v73 file migrates.
+  - Studio: Key in a real window keys Scale, and Apply Title saves the
+    keyframes to the file and the renderer draws them.

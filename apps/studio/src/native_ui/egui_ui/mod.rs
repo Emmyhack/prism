@@ -95,6 +95,7 @@ mod timecode;
 pub(super) mod timeline;
 mod timeline_lanes;
 mod title_animation_ui;
+pub(super) mod title_keyframes_ui;
 mod title_shapes_ui;
 mod title_text_ui;
 mod tools;

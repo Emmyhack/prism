@@ -52,6 +52,7 @@ mod stabilisation;
 mod sync_lock;
 mod time_remap;
 mod title_animations;
+mod title_keyframes;
 mod title_shapes;
 mod title_styles;
 mod track_names;
@@ -66,7 +67,7 @@ use schema::{
     validate_database,
 };
 
-const STORAGE_SCHEMA_VERSION: u32 = 73;
+const STORAGE_SCHEMA_VERSION: u32 = 74;
 type StoredSequences = (
     BTreeMap<SequenceId, Sequence>,
     BTreeMap<SequenceId, RationalTime>,
@@ -222,6 +223,7 @@ pub fn load_from_connection(connection: &Connection) -> Result<Project, Persiste
     let mut title_styles = title_styles::read(connection)?;
     title_shapes::read(connection, &mut title_styles)?;
     title_animations::read(connection, &mut title_styles)?;
+    title_keyframes::read(connection, &mut title_styles)?;
     Project::restore(RestoredProject {
         id: root.id,
         name: root.name,
@@ -510,6 +512,7 @@ fn write_project(transaction: &Transaction<'_>, project: &Project) -> Result<(),
     keyframe_ease::write(transaction, project)?;
     title_styles::write(transaction, project)?;
     title_shapes::write(transaction, project)?;
+    title_keyframes::write(transaction, project)?;
     title_animations::write(transaction, project)?;
     media_log::write(transaction, project)?;
     stabilisation::write(transaction, project)?;

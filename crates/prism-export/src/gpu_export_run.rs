@@ -280,7 +280,7 @@ impl Overlay {
                     style,
                     drawn,
                 } = animated.as_mut();
-                let state = style.animation.state_at(title.start, title.duration, time);
+                let state = style.state_at(title.start, title.duration, time);
                 if let Some((previous, picture)) = drawn.as_ref()
                     && *previous == state
                 {
@@ -338,7 +338,7 @@ fn overlays(
     styled
         .chain(captions)
         .map(|(title, style)| {
-            let look = if style.animation.is_animated() {
+            let look = if style.is_animated() {
                 Look::Animated(Box::new(Animated {
                     title: title.clone(),
                     style,
