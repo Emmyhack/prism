@@ -19,6 +19,9 @@ pub(in crate::native_ui) struct LayoutProbe {
     #[cfg(test)]
     pub(in crate::native_ui) floating: Vec<(String, Rect)>,
     pub(super) program_compare: Option<Rect>,
+    /// Trim mode's outgoing and incoming pictures (#710).
+    #[cfg(test)]
+    pub(in crate::native_ui) trim_pictures: [Option<Rect>; 2],
     pub(super) media_browser_file: Option<Rect>,
     pub(super) media_browser_import: Option<Rect>,
     /// The Media Browser's first camera card recording and its Import button.

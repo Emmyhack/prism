@@ -6863,3 +6863,24 @@ Prism show them?
 - **Tests.** `clip_groups_tests.rs` checks the badge is on the two grouped
   clips and not their sound, and follows undo and redo. The icon test
   rasterizes the new icon.
+
+## Trim by dragging in the two-up (#710)
+
+**Question.** Trim mode trimmed with its buttons and Ctrl/⌘ arrows only.
+Premiere and Avid let you drag in the trim monitor. How should Prism's
+two-up respond to a drag?
+
+**Answer (the recommended design, chosen 2026-12-29).**
+- Dragging horizontally on the **outgoing** picture ripples the out
+  point, and on the **incoming** picture the in point. **Ctrl/⌘-drag** on
+  either rolls. The session's side follows the drag; the cursor shows a
+  horizontal resize.
+- One frame per 6 points of drag, right being later. While dragging, the
+  picture shows the trim in frames ("+12 frames").
+- Releasing commits one undoable trim through the same path as the
+  arrow keys, on every track Trim mode holds (#704). A drag that returns
+  to zero changes nothing; a click still just picks the side.
+- **Tests.** `multi_trim_tests.rs` drags the outgoing picture 60 points
+  right (out point ten frames later, rippled), the incoming picture 30
+  points left (in point five frames earlier), one undo step each, and
+  checks a click only picks the side.
