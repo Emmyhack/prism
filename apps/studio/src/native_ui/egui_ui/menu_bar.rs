@@ -709,6 +709,12 @@ impl Studio {
                 C("multicam.toggle_grid"),
             ),
             check(
+                "Show Track Volume",
+                self.runtime.show_track_volume.get(),
+                true,
+                C("view.track_volume"),
+            ),
+            check(
                 "GPU Rendering",
                 self.runtime.gpu_rendering.get() && self.runtime.gpu_available(),
                 self.runtime.gpu_available(),

@@ -125,6 +125,9 @@ pub(super) struct NativeExportRuntime {
     pub(super) multicam: super::multicam_ui::MulticamState,
     /// View › GPU Rendering.
     pub(super) gpu_rendering: Cell<bool>,
+    /// Whether audio tracks show their volume automation as a band across
+    /// their timeline lanes (`docs/QUESTIONS.md`, "Track volume lane (#700)").
+    pub(super) show_track_volume: Cell<bool>,
     /// Sequence › Render In to Out, while it runs.
     pub(super) render_pass: Cell<Option<super::render_pass::RenderPass>>,
     /// The render bar over the timeline ruler.
@@ -288,6 +291,7 @@ impl NativeExportRuntime {
             manager_last: RefCell::new(None),
             multicam: super::multicam_ui::MulticamState::default(),
             gpu_rendering: Cell::new(true),
+            show_track_volume: Cell::new(false),
             render_pass: Cell::new(None),
             render_bar: RefCell::default(),
             render_clean: RefCell::new(None),
@@ -730,6 +734,18 @@ impl NativeExportRuntime {
                 self.project_manager_command(manager, ui)
             }
             multicam if multicam.starts_with("multicam.") => self.multicam_command(multicam, ui),
+            "view.track_volume" => {
+                self.show_track_volume.set(!self.show_track_volume.get());
+                ui.set_feedback(
+                    if self.show_track_volume.get() {
+                        "Showing track volume"
+                    } else {
+                        "Hiding track volume"
+                    }
+                    .into(),
+                );
+                Ok(())
+            }
             "view.gpu_rendering" => {
                 self.toggle_gpu_rendering(ui);
                 Ok(())

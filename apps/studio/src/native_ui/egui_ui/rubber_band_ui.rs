@@ -1,34 +1,88 @@
-//! The selected clip's rubber band on the timeline (`docs/QUESTIONS.md`,
-//! "Timeline rubber bands (#698)"): its Opacity or Volume as a line,
+//! Rubber bands on the timeline (`docs/QUESTIONS.md`, "Timeline rubber
+//! bands (#698)" and "Track volume lane (#700)"): the selected clip's
+//! Opacity or Volume, or an audio track's volume automation, as a line,
 //! dragged up or down; Ctrl/⌘-click adds a keyframe; keyframes drag in time
-//! and value.
+//! and value; Alt/Option-click deletes one.
 
 use super::timeline_lanes::drag_delta;
 use super::{Studio, theme};
-use crate::native_ui::rubber_band::{Band, height, label, value_at};
-use egui::{Rect, Sense, Stroke, Ui, pos2, vec2};
-use prism_project::{AnimatedProperty, PropertyKeyframe};
+use crate::native_ui::rubber_band::{Band, BandKey, BandTarget, height, label, value_at};
+use egui::{Color32, Rect, Sense, Stroke, Ui, pos2, vec2};
+use prism_project::AnimatedProperty;
 
 /// How close to the line, in points, the pointer must be to grab it.
 const GRAB: f32 = 5.0;
 
-/// Where the band is drawn inside a clip: a margin top and bottom.
-fn band_area(clip_rect: Rect) -> Rect {
-    clip_rect.shrink2(vec2(0.0, 4.0))
+/// Where a band is drawn: its area (height and visible width) and the
+/// linear map from places across the band (0 to 1) to x.
+#[derive(Clone, Copy, Debug)]
+pub(super) struct BandPlace {
+    pub(super) area: Rect,
+    /// x of place 0.
+    pub(super) origin: f32,
+    /// Points from place 0 to place 1.
+    pub(super) scale: f32,
+    pub(super) colour: Color32,
 }
 
-fn y_of(area: Rect, property: AnimatedProperty, value: f32) -> f32 {
-    area.bottom() - height(property, value) * area.height()
+impl BandPlace {
+    /// Across a clip, inset top and bottom.
+    pub(super) fn clip(clip_rect: Rect) -> Self {
+        let area = clip_rect.shrink2(vec2(0.0, 4.0));
+        Self {
+            area,
+            origin: area.left(),
+            scale: area.width(),
+            colour: theme::ACCENT_TEXT,
+        }
+    }
+
+    /// Across a track lane, mapped as the timeline maps the sequence.
+    pub(super) fn track(lane: Rect, view: super::timeline::View) -> Self {
+        let origin = view.x(0.0);
+        let end = view.x(1.0);
+        let area = lane
+            .shrink2(vec2(0.0, 4.0))
+            .intersect(Rect::from_x_y_ranges(origin..=end, lane.y_range()));
+        Self {
+            area,
+            origin,
+            scale: end - origin,
+            colour: Color32::from_rgb(0xf2, 0xc1, 0x4e),
+        }
+    }
+
+    fn x(&self, ratio: f32) -> f32 {
+        self.origin + ratio * self.scale
+    }
+
+    fn ratio(&self, x: f32) -> f32 {
+        if self.scale.abs() < f32::EPSILON {
+            0.0
+        } else {
+            ((x - self.origin) / self.scale).clamp(0.0, 1.0)
+        }
+    }
+
+    fn y(&self, property: AnimatedProperty, value: f32) -> f32 {
+        self.area.bottom() - height(property, value) * self.area.height()
+    }
 }
 
 /// The band's height (0 to 1) at `x`, from its samples.
-fn height_at(band: &Band, area: Rect, x: f32) -> f32 {
+fn height_at(band: &Band, place: &BandPlace, x: f32) -> f32 {
     let last = band.samples.len().saturating_sub(1);
-    if last == 0 || area.width() <= 0.0 {
-        return height(band.property, band.level);
+    let span = band.to - band.from;
+    if last == 0 || span <= 0.0 {
+        return band
+            .samples
+            .first()
+            .map_or(height(band.property, band.level), |value| {
+                height(band.property, *value)
+            });
     }
     #[allow(clippy::cast_precision_loss)]
-    let at = ((x - area.left()) / area.width()).clamp(0.0, 1.0) * last as f32;
+    let at = ((place.ratio(x) - band.from) / span).clamp(0.0, 1.0) * last as f32;
     #[allow(clippy::cast_possible_truncation, clippy::cast_sign_loss)]
     let before = (at.floor() as usize).min(last);
     let after = (before + 1).min(last);
@@ -40,14 +94,10 @@ fn height_at(band: &Band, area: Rect, x: f32) -> f32 {
 
 /// The keyframes a line drag at `ratio` moves: the two either side, or the
 /// nearest at either end.
-fn segment(band: &Band, ratio: f32) -> Vec<PropertyKeyframe> {
-    let before = band.keys.iter().rev().find(|(at, _)| *at <= ratio);
-    let after = band.keys.iter().find(|(at, _)| *at > ratio);
-    before
-        .into_iter()
-        .chain(after)
-        .map(|(_, key)| *key)
-        .collect()
+fn segment(band: &Band, ratio: f32) -> Vec<BandKey> {
+    let before = band.keys.iter().rev().find(|key| key.ratio <= ratio);
+    let after = band.keys.iter().find(|key| key.ratio > ratio);
+    before.into_iter().chain(after).copied().collect()
 }
 
 /// The line's response while the pointer is on it, pressed on it, dragging
@@ -57,20 +107,21 @@ fn segment(band: &Band, ratio: f32) -> Vec<PropertyKeyframe> {
 fn grab_line(
     ui: &Ui,
     line_id: egui::Id,
-    area: Rect,
+    place: &BandPlace,
     band: &Band,
     hover: Option<egui::Pos2>,
 ) -> (Option<egui::Response>, bool, bool) {
+    let area = place.area;
     let dragging_line = ui.ctx().dragged_id() == Some(line_id);
     let on_line = |pos: egui::Pos2| {
         area.x_range().contains(pos.x)
-            && (pos.y - (area.bottom() - height_at(band, area, pos.x) * area.height())).abs()
+            && (pos.y - (area.bottom() - height_at(band, place, pos.x) * area.height())).abs()
                 <= GRAB
     };
     let near = hover.is_some_and(on_line);
-    // Pressed on the line: it keeps the pointer while the button is
-    // down, so a drag can begin on it, and for the frame after a drag,
-    // which ends it.
+    // Pressed on the line: it keeps the pointer while the button is down,
+    // so a drag can begin on it, and for the frame after a drag, which
+    // ends it.
     let pressed = ui.input(|input| {
         input.pointer.primary_down() && input.pointer.press_origin().is_some_and(on_line)
     });
@@ -92,77 +143,101 @@ fn grab_line(
 }
 
 impl Studio {
-    /// Draws and edits the band of `property` on the selected clip at
-    /// `index`.
+    /// Each audio track's volume automation as a band across its lane
+    /// (View › Show Track Volume).
+    pub(super) fn track_volume_lanes(
+        &self,
+        ui: &mut Ui,
+        lanes: Rect,
+        area: Rect,
+        view: super::timeline::View,
+        tracks: &[crate::native_ui::TrackItem],
+    ) {
+        let rows = super::timeline::Rows::of(tracks);
+        for track in tracks.iter().filter(|track| track.audio) {
+            let Ok(row) = usize::try_from(track.display_row) else {
+                continue;
+            };
+            let lane = Rect::from_min_size(
+                pos2(lanes.left(), area.top() + rows.top(track.display_row)),
+                vec2(lanes.width(), rows.height(track.display_row) - 1.0),
+            );
+            self.rubber_band(
+                ui,
+                lanes,
+                BandPlace::track(lane, view),
+                BandTarget::Track(row),
+                AnimatedProperty::AudioGain,
+            );
+        }
+    }
+
+    /// Draws and edits `target`'s band of `property` at `place`.
     pub(super) fn rubber_band(
         &self,
         ui: &mut Ui,
         lanes: Rect,
-        clip_rect: Rect,
-        index: i32,
+        place: BandPlace,
+        target: BandTarget,
         property: AnimatedProperty,
     ) {
-        let area = band_area(clip_rect);
+        let area = place.area;
         if area.height() < 6.0 || area.width() < 4.0 {
             return;
         }
         #[allow(clippy::cast_possible_truncation, clippy::cast_sign_loss)]
         let samples = ((area.width() / 4.0) as usize).clamp(2, 256);
-        let Some(band) = self.runtime.rubber_band(index, property, samples) else {
+        let range = (place.ratio(area.left()), place.ratio(area.right()));
+        let Some(band) = self.runtime.band(target, property, range, samples) else {
             return;
         };
-        let painter = ui.painter().with_clip_rect(lanes.intersect(clip_rect));
-        let line_id = ui.id().with(("rubber-band", index));
+        let painter = ui
+            .painter()
+            .with_clip_rect(lanes.intersect(area.expand(2.0)));
+        let line_id = ui.id().with(("rubber-band", target));
         let hover = ui.input(|input| input.pointer.hover_pos());
-        let (line, near, dragging_line) = grab_line(ui, line_id, area, &band, hover);
+        let (line, near, dragging_line) = grab_line(ui, line_id, &place, &band, hover);
         let lift = line
             .as_ref()
             .and_then(|response| drag_delta(ui, response))
             .map_or(0.0, |delta| -delta.y / area.height());
-        let shifted = |x: f32| {
-            // Only the dragged segment moves when there are keyframes.
-            (height_at(&band, area, x) + lift).clamp(0.0, 1.0)
-        };
-        let moved: Vec<PropertyKeyframe> = match (&line, band.keys.is_empty()) {
+        let moved: Vec<BandKey> = match (&line, band.keys.is_empty()) {
             (Some(response), false) if lift != 0.0 => {
                 // Where the drag began picks the segment.
                 let origin = ui
                     .input(|input| input.pointer.press_origin())
                     .or_else(|| response.interact_pointer_pos())
                     .unwrap_or(area.center());
-                segment(&band, (origin.x - area.left()) / area.width())
+                segment(&band, place.ratio(origin.x))
             }
             _ => Vec::new(),
         };
-        let lifts_x = |x: f32| {
+        let lifted = |x: f32| {
             if lift == 0.0 {
                 return false;
             }
             if band.keys.is_empty() {
                 return true;
             }
-            let ratio = (x - area.left()) / area.width();
-            let first = moved
-                .first()
-                .and_then(|key| band.keys.iter().find(|(_, k)| k == key))
-                .map_or(0.0, |(at, _)| *at);
-            let last = moved
-                .last()
-                .and_then(|key| band.keys.iter().find(|(_, k)| k == key))
-                .map_or(1.0, |(at, _)| *at);
+            let ratio = place.ratio(x);
+            let first = moved.first().map_or(0.0, |key| key.ratio);
+            let last = moved.last().map_or(1.0, |key| key.ratio);
             ratio >= first && ratio <= last
+        };
+        let shown_height = |x: f32| {
+            let base = height_at(&band, &place, x);
+            if lifted(x) {
+                (base + lift).clamp(0.0, 1.0)
+            } else {
+                base
+            }
         };
         let last = band.samples.len().saturating_sub(1).max(1);
         #[allow(clippy::cast_precision_loss)]
         let points: Vec<_> = (0..=last)
             .map(|step| {
                 let x = area.left() + area.width() * step as f32 / last as f32;
-                let h = if lifts_x(x) {
-                    shifted(x)
-                } else {
-                    height_at(&band, area, x)
-                };
-                pos2(x, area.bottom() - h * area.height())
+                pos2(x, area.bottom() - shown_height(x) * area.height())
             })
             .collect();
         let active = near || dragging_line;
@@ -173,7 +248,7 @@ impl Studio {
                 if active {
                     theme::TEXT_STRONG
                 } else {
-                    theme::ACCENT_TEXT
+                    place.colour
                 },
             ),
         ));
@@ -182,15 +257,15 @@ impl Studio {
                 .interact_pointer_pos()
                 .or(hover)
                 .map_or(area.center().x, |pos| pos.x);
-            let shown = value_at(band.property, shifted(x));
+            let shown = value_at(band.property, shown_height(x));
             let response = response.clone().on_hover_text(format!(
                 "{}\n{}",
                 label(band.property, shown),
                 crate::i18n::tr("Drag to change · Ctrl/⌘-click to add a keyframe")
             ));
-            self.band_line_input(ui, &response, index, &band, &moved, lift, x, area);
+            self.band_line_input(ui, &response, target, &band, &moved, lift, place.ratio(x));
         }
-        self.band_keys(ui, lanes, area, index, &band);
+        self.band_keys(ui, lanes, &place, target, &band);
     }
 
     /// Ctrl/⌘-click on the line adds a keyframe; releasing a drag sets the
@@ -200,79 +275,80 @@ impl Studio {
         &self,
         ui: &Ui,
         response: &egui::Response,
-        index: i32,
+        target: BandTarget,
         band: &Band,
-        moved: &[PropertyKeyframe],
+        moved: &[BandKey],
         lift: f32,
-        x: f32,
-        area: Rect,
+        ratio: f32,
     ) {
         let property = band.property;
         let command = ui.input(|input| input.modifiers.command);
-        if response.clicked() && command {
-            let ratio = (x - area.left()) / area.width();
-            if let Err(error) = self.runtime.add_band_key(&self.ui, index, property, ratio) {
-                self.ui.set_feedback(error.into());
-            }
+        let result = if response.clicked() && command {
+            self.runtime.add_band_key(&self.ui, target, property, ratio)
         } else if response.drag_stopped() && lift != 0.0 {
-            let result = if band.keys.is_empty() {
-                let level = (height(band.property, band.level) + lift).clamp(0.0, 1.0);
-                self.runtime.set_band_level(
-                    &self.ui,
-                    index,
-                    property,
-                    value_at(band.property, level),
-                )
+            if band.keys.is_empty() {
+                let level = (height(property, band.level) + lift).clamp(0.0, 1.0);
+                self.runtime
+                    .set_band_level(&self.ui, target, property, value_at(property, level))
             } else {
                 let changes: Vec<_> = moved
                     .iter()
                     .map(|key| {
-                        let level = (height(key.property, key.value) + lift).clamp(0.0, 1.0);
-                        (*key, value_at(key.property, level))
+                        let level = (height(property, key.value) + lift).clamp(0.0, 1.0);
+                        (key.time, value_at(property, level))
                     })
                     .collect();
-                self.runtime.set_band_keys(&self.ui, index, &changes)
-            };
-            if let Err(error) = result {
-                self.ui.set_feedback(error.into());
+                self.runtime
+                    .set_band_keys(&self.ui, target, property, &changes)
             }
+        } else {
+            Ok(())
+        };
+        if let Err(error) = result {
+            self.ui.set_feedback(error.into());
         }
     }
 
-    /// The band's keyframes: drag to move in time and value; click to pick
-    /// the keyframe as before.
-    fn band_keys(&self, ui: &mut Ui, lanes: Rect, area: Rect, index: i32, band: &Band) {
+    /// The band's keyframes: drag to move in time and value; Alt/Option-click
+    /// deletes; a click on a clip's keyframe picks it as before.
+    fn band_keys(
+        &self,
+        ui: &mut Ui,
+        lanes: Rect,
+        place: &BandPlace,
+        target: BandTarget,
+        band: &Band,
+    ) {
+        let area = place.area;
         let painter = ui
             .painter()
             .with_clip_rect(lanes.intersect(area.expand(4.0)));
-        for (offset, (ratio, key)) in band.keys.iter().enumerate() {
-            let centre = pos2(
-                area.left() + ratio * area.width(),
-                y_of(area, key.property, key.value),
-            );
+        for key in &band.keys {
+            let centre = pos2(place.x(key.ratio), place.y(band.property, key.value));
             let hit = Rect::from_center_size(centre, vec2(12.0, 12.0)).intersect(lanes);
-            if !hit.is_positive() {
+            if !hit.is_positive() || !area.expand(6.0).contains(centre) {
                 continue;
             }
             let response = ui.interact(
                 hit,
-                ui.id().with(("band-key", index, offset)),
+                ui.id()
+                    .with(("band-key", target, key.time.value(), key.time.timescale())),
                 Sense::click_and_drag(),
             );
             let delta = drag_delta(ui, &response).unwrap_or_default();
             let x = (centre.x + delta.x).clamp(area.left(), area.right());
             let y = (centre.y + delta.y).clamp(area.top(), area.bottom());
-            let value = value_at(key.property, (area.bottom() - y) / area.height());
+            let value = value_at(band.property, (area.bottom() - y) / area.height());
             let response = response.on_hover_text(format!(
                 "{}\n{}",
-                label(key.property, value),
-                crate::i18n::tr("Drag to move in time and value")
+                label(band.property, value),
+                crate::i18n::tr("Drag to move in time and value · Alt/Option-click to delete")
             ));
             let radius = 4.0;
             let fill = if response.hovered() || response.dragged() {
                 theme::TEXT_STRONG
             } else {
-                theme::ACCENT_TEXT
+                place.colour
             };
             painter.add(egui::Shape::convex_polygon(
                 vec![
@@ -284,13 +360,21 @@ impl Studio {
                 fill,
                 Stroke::new(1.0, theme::WELL),
             ));
+            let alt = ui.input(|input| input.modifiers.alt);
             let result = if response.drag_stopped() && delta != egui::Vec2::ZERO {
-                let ratio = (x - area.left()) / area.width();
+                self.runtime.move_band_key(
+                    &self.ui,
+                    target,
+                    band.property,
+                    key.time,
+                    place.ratio(x),
+                    value,
+                )
+            } else if response.clicked() && alt {
                 self.runtime
-                    .move_band_key(&self.ui, index, *key, ratio, value)
+                    .delete_band_key(&self.ui, target, band.property, key.time)
             } else if response.clicked() {
-                self.runtime
-                    .use_timeline_keyframe(&self.ui, index, *key, None)
+                self.pick_band_key(target, band.property, key)
             } else {
                 Ok(())
             };
@@ -298,5 +382,32 @@ impl Studio {
                 self.ui.set_feedback(error.into());
             }
         }
+    }
+
+    /// A plain click on a clip keyframe picks it in Effect Controls, as the
+    /// diamonds do; a track point has nothing to pick.
+    fn pick_band_key(
+        &self,
+        target: BandTarget,
+        property: AnimatedProperty,
+        key: &BandKey,
+    ) -> Result<(), String> {
+        let BandTarget::Clip(index) = target else {
+            return Ok(());
+        };
+        let keyframe = {
+            let project = self.runtime.project.borrow();
+            let project = project.as_ref().ok_or("Open a project first")?;
+            let reference = crate::native_ui::selection::clip_at(project, index)
+                .ok_or("Select a clip first")?;
+            project
+                .clip_keyframes(reference.clip_id)
+                .iter()
+                .find(|stored| stored.property == property && stored.time == key.time)
+                .copied()
+                .ok_or("Keyframe unavailable")?
+        };
+        self.runtime
+            .use_timeline_keyframe(&self.ui, index, keyframe, None)
     }
 }
