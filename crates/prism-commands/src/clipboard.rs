@@ -60,6 +60,8 @@ pub struct ClipboardClip {
     /// Whether the clip keeps its pitch when re-timed (only audio clips may
     /// turn it off).
     pub maintain_pitch: bool,
+    /// Whether the clip is shown and heard (#682).
+    pub enabled: bool,
     /// What the clip holds (audio clips only).
     pub audio_type: Option<prism_project::AudioClipType>,
     /// The multicam source and angle the clip plays, if it is a multicam
@@ -158,6 +160,7 @@ pub fn copy_clips(
             blend_mode: project.clip_blend_mode(clip.id),
             frame_sampling: project.clip_frame_sampling(clip.id),
             maintain_pitch: project.clip_maintains_pitch(clip.id),
+            enabled: project.clip_enabled(clip.id),
             audio_type: project.clip_audio_type(clip.id),
             audio_effects: project.clip_audio_effects(clip.id).to_vec(),
             angle: project.clip_angle(clip.id),
@@ -451,6 +454,7 @@ fn place_clips(
             return Err(CommandError::InvalidClipboard);
         }
         project.set_clip_maintain_pitch(id, clip.maintain_pitch);
+        project.set_clip_enabled(id, clip.enabled);
         if clip.audio_type.is_some() && clip.track_kind != TrackKind::Audio {
             return Err(CommandError::InvalidClipboard);
         }

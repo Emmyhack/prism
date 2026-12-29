@@ -764,6 +764,7 @@ impl NativeExportRuntime {
             "clip.slip_into_sync" => self.sync_clip(ui, true),
             "clip.toggle_link" => self.set_linked(ui, None),
             "clip.group" | "clip.ungroup" => self.clip_group_command(command, ui),
+            "clip.enable" => self.toggle_clip_enable(ui),
             "help.crash_reports" => {
                 let folder = crate::crash_reports::default_folder()
                     .ok_or("No settings folder for crash reports")?;

@@ -250,6 +250,7 @@ pub(super) fn apply_project_summary(ui: &PrismStudio, project: &Project, project
                         TimelineClipItem {
                             fade_ratios,
                             linked: linked.contains(&clip.id),
+                            disabled: !project.clip_enabled(clip.id),
                             out_of_sync: out_of_sync
                                 .get(&clip.id)
                                 .map(String::as_str)

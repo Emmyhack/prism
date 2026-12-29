@@ -1241,6 +1241,9 @@ mod plugins_ui;
 pub(crate) use effects_ui::core_labels;
 mod card_ingest;
 #[cfg(test)]
+mod clip_enable_tests;
+mod clip_enable_ui;
+#[cfg(test)]
 mod clip_groups_tests;
 mod clip_groups_ui;
 mod egui_ui;

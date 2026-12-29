@@ -334,6 +334,13 @@ pub(super) fn launcher_actions(ui: &PrismStudio) -> Vec<CommandItem> {
             ui.get_selected_clip_index() >= 0,
         ),
         (
+            "clip.enable",
+            "Enable or disable selected clips",
+            "Leave clips on the timeline but out of the picture and the mix, or bring them back",
+            "Shift E",
+            ui.get_selected_clip_index() >= 0,
+        ),
+        (
             "clip.group",
             "Group selected clips",
             "Clips on any tracks then select, move and delete together; Alt-click picks one",

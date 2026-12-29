@@ -17,6 +17,7 @@ fn clip(path: &str, start: RationalTime, duration: RationalTime) -> Clip {
         held: false,
         markers: Vec::new(),
         link: None,
+        enabled: true,
     }
 }
 

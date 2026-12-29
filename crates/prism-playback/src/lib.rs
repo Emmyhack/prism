@@ -521,7 +521,8 @@ pub fn evaluate_video_frame(
                 break;
             }
             let timeline_end = clip.timeline_end()?;
-            if sequence_time >= timeline_end {
+            // A disabled clip is not shown (#682).
+            if sequence_time >= timeline_end || !project.clip_enabled(clip.id) {
                 continue;
             }
             let offset = sequence_time.checked_sub(clip.timeline_start)?;
@@ -586,7 +587,8 @@ pub fn evaluate_audio_frame(
                 break;
             }
             let timeline_end = clip.timeline_end()?;
-            if sequence_time >= timeline_end {
+            // A disabled clip is not heard (#682).
+            if sequence_time >= timeline_end || !project.clip_enabled(clip.id) {
                 continue;
             }
             let offset = sequence_time.checked_sub(clip.timeline_start)?;

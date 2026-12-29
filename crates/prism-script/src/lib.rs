@@ -446,6 +446,7 @@ mod audio_type_dtos;
 mod blend_dtos;
 mod caption_dtos;
 mod caption_style_dtos;
+mod clip_enable_dtos;
 mod clipboard_dtos;
 mod edit_dtos;
 mod effect_dtos;
@@ -483,6 +484,7 @@ pub use caption_style_dtos::{
     CaptionOutlineDto, CaptionPlacementDto, CaptionStyleDto, SetCaptionStyleDto,
     SetCaptionTrackStyleDto,
 };
+pub use clip_enable_dtos::ClipsEnabledDto;
 pub use clipboard_dtos::{
     ClipboardClipDto, ClipboardLinkDto, ClipboardPayloadDto, KeyframeDto, PasteClipsDto,
     PasteModeDto,

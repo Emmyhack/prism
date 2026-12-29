@@ -77,6 +77,9 @@ pub struct Clip {
     pub markers: Vec<Marker>,
     /// Clips with the same number move together (picture with its sound).
     pub link: Option<u32>,
+    /// Shown and heard; a disabled clip stays in place but plays nothing
+    /// (`docs/QUESTIONS.md`, "Clip Enable in interchange (#684)").
+    pub enabled: bool,
 }
 
 /// A transition between two neighbouring clips.

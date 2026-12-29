@@ -133,6 +133,7 @@ pub(super) fn adjustment_at(project: &Project, sequence: &Sequence, time: Ration
         .iter()
         .filter(|track| track.visible && track.kind == TrackKind::Video)
         .flat_map(|track| &track.clips)
+        .filter(|clip| project.clip_enabled(clip.id))
         .filter(|clip| project.is_adjustment_media(clip.media_id))
         .any(|clip| {
             clip.timeline_end()
@@ -242,6 +243,8 @@ pub(super) fn program_preview_target(
         .iter()
         .filter(|track| track.visible && track.kind == TrackKind::Video)
         .flat_map(|track| &track.clips)
+        // A disabled clip is not shown (#682).
+        .filter(|clip| project.clip_enabled(clip.id))
         // An adjustment layer has no picture of its own to show.
         .filter(|clip| !project.is_adjustment_media(clip.media_id))
         .find_map(|clip| {

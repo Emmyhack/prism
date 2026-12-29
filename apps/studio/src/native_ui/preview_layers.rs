@@ -79,9 +79,12 @@ pub(super) fn layers_at(
             });
             continue;
         }
+        // A disabled clip is not shown (#682).
         let Some(clip) = track.clips.iter().find(|clip| {
-            clip.timeline_end()
-                .is_ok_and(|end| clip.timeline_start <= time && time < end)
+            project.clip_enabled(clip.id)
+                && clip
+                    .timeline_end()
+                    .is_ok_and(|end| clip.timeline_start <= time && time < end)
         }) else {
             continue;
         };

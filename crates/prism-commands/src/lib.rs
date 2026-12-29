@@ -358,6 +358,17 @@ pub enum Command {
         /// The new name; blank for none.
         name: String,
     },
+    /// Enables or disables clips (`docs/QUESTIONS.md`, "Clip Enable
+    /// (#682)"): a disabled clip stays on the timeline but is left out of
+    /// the picture and the mix. Clips on locked tracks are refused.
+    SetClipsEnabled {
+        /// Owning sequence.
+        sequence_id: SequenceId,
+        /// Clips to update, in that sequence.
+        clip_ids: Vec<ClipId>,
+        /// Whether they are shown and heard.
+        enabled: bool,
+    },
     /// Sets whether a re-timed audio clip keeps its pitch, or lets it
     /// follow its speed like tape (`docs/QUESTIONS.md`, "Maintain Audio
     /// Pitch (#572)").
@@ -1246,6 +1257,11 @@ impl CommandEngine {
                 clip_id,
                 maintain,
             } => set_clip_maintain_pitch(project, sequence_id, track_id, clip_id, maintain),
+            Command::SetClipsEnabled {
+                sequence_id,
+                clip_ids,
+                enabled,
+            } => operations::set_clips_enabled(project, sequence_id, &clip_ids, enabled),
             Command::RenameTrack {
                 sequence_id,
                 track_id,
@@ -1829,6 +1845,8 @@ mod audio_type_tests;
 mod blend_tests;
 #[cfg(test)]
 mod caption_tests;
+#[cfg(test)]
+mod clip_enable_tests;
 #[cfg(test)]
 mod clip_source_tests;
 #[cfg(test)]

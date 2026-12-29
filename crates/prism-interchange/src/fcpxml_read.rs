@@ -170,7 +170,6 @@ struct Reader {
     next_link: u32,
     unsupported: usize,
     missing: usize,
-    disabled: usize,
     reversed: usize,
     clamped: usize,
     varying: usize,
@@ -311,12 +310,6 @@ impl Reader {
             "clip with no media file was",
             "clips with no media file were",
             "left as a gap",
-        );
-        report.count(
-            self.disabled,
-            "disabled clip was",
-            "disabled clips were",
-            "imported as enabled",
         );
         report.count(
             self.reversed,

@@ -155,6 +155,7 @@ fn track_items(
             held: hold.is_some(),
             markers: clip_markers(project, clip, hold.is_some())?,
             link: links.get(&clip.id).copied(),
+            enabled: project.clip_enabled(clip.id),
         }));
         previous = Some(clip.id);
     }

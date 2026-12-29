@@ -657,6 +657,8 @@ pub enum Operation {
     SetClipFrameSampling(super::ClipFrameSamplingDto),
     /// Set whether a re-timed audio clip keeps its pitch.
     SetClipMaintainPitch(super::ClipMaintainPitchDto),
+    /// Leave clips out of the picture and the mix, or bring them back.
+    SetClipsEnabled(super::ClipsEnabledDto),
     /// Change a video transition's kind, direction and softness.
     SetTransitionStyle(super::TransitionStyleChangeDto),
     /// Set or clear what an audio clip holds.
@@ -1603,6 +1605,7 @@ impl Operation {
             Self::SetClipBlendMode(dto) => dto.into_command(),
             Self::SetClipFrameSampling(dto) => dto.into_command(),
             Self::SetClipMaintainPitch(dto) => dto.into_command(),
+            Self::SetClipsEnabled(dto) => dto.into_command(),
             Self::SetTransitionStyle(dto) => dto.into_command()?,
             Self::SetClipAudioType(dto) => dto.into_command(),
             Self::SetClipEffects(dto) => dto.into_command(),

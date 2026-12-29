@@ -184,6 +184,12 @@ fn edited() -> Result<(Project, SequenceId), Box<dyn std::error::Error>> {
             time: seconds(3, 1)?,
             label: "Good take".to_owned(),
         }),
+        // Switched off, it travels through every format but EDL (#684).
+        Command::SetClipsEnabled {
+            sequence_id,
+            clip_ids: vec![third],
+            enabled: false,
+        },
         Command::SetTrackVisible {
             sequence_id,
             track_id: v2,
