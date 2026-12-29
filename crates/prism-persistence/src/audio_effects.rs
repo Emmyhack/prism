@@ -44,6 +44,9 @@ const fn kind_name(kind: &AudioEffectKind) -> &'static str {
         AudioEffectKind::DeEsser { .. } => "de_esser",
         AudioEffectKind::Reverb { .. } => "reverb",
         AudioEffectKind::EnhanceSpeech { .. } => "enhance_speech",
+        AudioEffectKind::FillLeft => "fill_left",
+        AudioEffectKind::FillRight => "fill_right",
+        AudioEffectKind::SwapChannels => "swap_channels",
         AudioEffectKind::Plugin { .. } => "plugin",
     }
 }
@@ -232,6 +235,7 @@ mod tests {
                 reduction_db: 10.0,
             }),
             AudioEffect::new(AudioEffectKind::EnhanceSpeech { amount: 65.5 }),
+            AudioEffect::new(AudioEffectKind::FillLeft),
         ]
     }
 
@@ -244,6 +248,7 @@ mod tests {
     ) -> Result<(), Box<dyn std::error::Error>> {
         let inserts = vec![
             AudioEffect::new(AudioEffectKind::EnhanceSpeech { amount: 40.0 }),
+            AudioEffect::new(AudioEffectKind::SwapChannels),
             AudioEffect {
                 enabled: false,
                 kind: AudioEffectKind::Reverb {
