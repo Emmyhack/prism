@@ -2458,7 +2458,8 @@ Resolved 2026-12-14:
   is reported and kept.
 - **Read back for display.** The Metadata panel's XMP set lists the simple
   properties of a sidecar it finds (up to 1 MB) under "XMP sidecar".
-  Importing sidecar values into the logging fields is not done.
+  Read XMP Sidecar brings a sidecar's values into the logging fields; see
+  "Reading XMP sidecars (#732)".
 
 ## Moving markers
 
@@ -7247,3 +7248,35 @@ The recommended design, chosen 2026-12-29.
     selected shots, and one undo per paste.
   - Real media: a shot's picture and frame render in the background, and
     Refresh forgets them.
+
+## Reading XMP sidecars (#732)
+
+The recommended design, chosen 2026-12-30.
+
+- **Read XMP Sidecar** sits beside Write XMP Sidecar in the Metadata panel
+  (also the `metadata.read_sidecar` command). It reads `<name>.xmp`
+  beside the selected media, whichever application wrote it.
+- **The reverse of writing:**
+  - `dc:description` → Description
+  - `xmpDM:scene` → Scene
+  - `prism:take`, else `xmpDM:takeNumber` → Take
+  - `xmpDM:logComment` → Notes
+  - `xmp:Label` → the label: Prism's colour names in any case, and
+    Bridge's default labels (Select → Red, Second → Yellow, Approved →
+    Green, Review → Blue, To Do → Violet). Other labels are ignored.
+  - Prism's custom fields bag → the project's custom schema fields.
+- **Merging.** A value the sidecar has replaces the field. A field the
+  sidecar lacks keeps its value, and custom fields merge by name.
+- **One step.** The read is one undoable step. When nothing would change,
+  nothing is committed and the feedback says the fields already match.
+  With no sidecar, one over 1 MB, or one that is not XML, the action says
+  why.
+- Unsaved edits in the panel are applied or reset first, as for Write. The
+  panel's buttons wrap onto a second line in a narrow panel.
+- **Not yet:** reading sidecars automatically on import.
+- **Tests:**
+  - Prism's own sidecar round-trips.
+  - Another application's sidecar merges, with a Bridge label and an
+    unknown label.
+  - In a window: the button reads a sidecar into the fields, a second
+    read adds no step, and one undo takes it back.

@@ -380,6 +380,35 @@ impl NativeExportRuntime {
         self.show_metadata(ui, &path.to_string_lossy());
         Ok(written)
     }
+
+    /// Reads the selected media's XMP sidecar into its logging fields
+    /// (#732), one undoable step; reports what happened.
+    pub(super) fn read_selected_sidecar(&self, ui: &PrismStudio) -> Result<String, String> {
+        let media_id = self.selected_media_id(ui)?;
+        let (path, current) = {
+            let project = self.project.borrow();
+            let project = project.as_ref().ok_or("Open a project first")?;
+            let asset = project.media.get(&media_id).ok_or("Media unavailable")?;
+            (
+                PathBuf::from(&asset.source_path),
+                project.media_log(media_id).cloned().unwrap_or_default(),
+            )
+        };
+        let log = super::xmp_sidecar::read_into(&path, &current)?;
+        let name = super::xmp_sidecar::sidecar_path(&path)
+            .file_name()
+            .map_or_else(String::new, |name| name.to_string_lossy().into_owned());
+        if log == current {
+            return Ok(format!("The logging fields already match {name}"));
+        }
+        self.commit(
+            ui,
+            prism_commands::Command::SetMediaLog { id: media_id, log },
+            "Read XMP sidecar",
+        )?;
+        self.show_metadata(ui, &path.to_string_lossy());
+        Ok(format!("Read the logging fields from {name}"))
+    }
 }
 
 #[cfg(test)]

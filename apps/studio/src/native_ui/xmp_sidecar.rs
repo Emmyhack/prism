@@ -8,7 +8,7 @@
 //! The Metadata panel's XMP set also lists the properties of a sidecar it
 //! finds.
 
-use prism_project::MediaLog;
+use prism_project::{MarkerColor, MediaLog};
 use std::collections::BTreeMap;
 use std::fmt::Write as _;
 use std::io::{self, Write as _};
@@ -218,12 +218,105 @@ pub(super) fn parse_properties(text: &str) -> BTreeMap<String, String> {
     properties
 }
 
+/// The label colour an `xmp:Label` names: Prism's colour names in any
+/// case, or Bridge's default label names.
+fn label_color(label: &str) -> Option<MarkerColor> {
+    let label = label.trim();
+    MarkerColor::ALL
+        .into_iter()
+        .find(|color| {
+            super::marker_colors_ui::marker_color_label(*color).eq_ignore_ascii_case(label)
+        })
+        .or_else(|| {
+            [
+                ("Select", MarkerColor::Red),
+                ("Second", MarkerColor::Yellow),
+                ("Approved", MarkerColor::Green),
+                ("Review", MarkerColor::Blue),
+                ("To Do", MarkerColor::Violet),
+            ]
+            .into_iter()
+            .find(|(name, _)| name.eq_ignore_ascii_case(label))
+            .map(|(_, color)| color)
+        })
+}
+
+/// The custom fields in Prism's bag, by name.
+fn custom_fields(text: &str) -> BTreeMap<String, String> {
+    let Ok(document) = roxmltree::Document::parse(text) else {
+        return BTreeMap::new();
+    };
+    let child_text = |item: roxmltree::Node<'_, '_>, name: &str| {
+        item.descendants()
+            .find(|node| node.has_tag_name((PRISM_NS, name)))
+            .map(|node| node.text().unwrap_or_default().to_owned())
+    };
+    document
+        .descendants()
+        .filter(|node| node.has_tag_name((PRISM_NS, "customFields")))
+        .flat_map(|bag| {
+            bag.descendants()
+                .filter(|node| node.has_tag_name((RDF_NS, "li")))
+        })
+        .filter_map(|item| {
+            let name = child_text(item, "name")?;
+            (!name.trim().is_empty()).then(|| (name, child_text(item, "value").unwrap_or_default()))
+        })
+        .collect()
+}
+
+/// `current` with the values the sidecar `text` holds in place of its own
+/// (#732): a field the sidecar lacks keeps its value.
+pub(super) fn merged_log(text: &str, current: &MediaLog) -> MediaLog {
+    let properties = parse_properties(text);
+    let value = |key: &str| properties.get(key).cloned();
+    let mut log = current.clone();
+    if let Some(description) = value("dc:description") {
+        log.description = description;
+    }
+    if let Some(scene) = value("xmpDM:scene") {
+        log.scene = scene;
+    }
+    if let Some(take) = value("prism:take").or_else(|| value("xmpDM:takeNumber")) {
+        log.take = take;
+    }
+    if let Some(notes) = value("xmpDM:logComment") {
+        log.notes = notes;
+    }
+    if let Some(color) = value("xmp:Label").as_deref().and_then(label_color) {
+        log.label = Some(color);
+    }
+    log.custom_fields.extend(custom_fields(text));
+    log
+}
+
+/// The sidecar beside `media` with `current` merged in, or why not.
+pub(super) fn read_into(media: &Path, current: &MediaLog) -> Result<MediaLog, String> {
+    let path = sidecar_path(media);
+    let name = path
+        .file_name()
+        .map_or_else(String::new, |name| name.to_string_lossy().into_owned());
+    let metadata =
+        std::fs::metadata(&path).map_err(|_| format!("There is no {name} beside the media"))?;
+    if metadata.len() > READ_LIMIT {
+        return Err(format!(
+            "{name} is larger than 1 MB; Prism does not read it"
+        ));
+    }
+    let text = std::fs::read_to_string(&path)
+        .map_err(|error| format!("Could not read {name}: {error}"))?;
+    if roxmltree::Document::parse(&text).is_err() {
+        return Err(format!("{name} is not valid XMP"));
+    }
+    Ok(merged_log(&text, current))
+}
+
 #[cfg(test)]
 mod tests {
     use super::{
         SidecarError, parse_properties, read_sidecar, sidecar_path, sidecar_xml, write_sidecar,
     };
-    use prism_project::MediaLog;
+    use prism_project::{MarkerColor, MediaLog};
 
     fn log() -> MediaLog {
         MediaLog {
@@ -271,6 +364,36 @@ mod tests {
         let properties = parse_properties(&sidecar_xml(&named, None));
         assert!(!properties.contains_key("xmpDM:takeNumber"));
         assert!(!properties.contains_key("xmp:Label"));
+    }
+
+    #[test]
+    fn a_sidecar_merges_into_the_logging_fields() {
+        // Prism's own sidecar gives back everything it wrote.
+        let written = sidecar_xml(&log(), Some("Rose"));
+        let read = super::merged_log(&written, &MediaLog::default());
+        assert_eq!(
+            read,
+            MediaLog {
+                label: Some(MarkerColor::Rose),
+                ..log()
+            }
+        );
+        // Another application's: standard properties only, merged.
+        let foreign = r#"<x:xmpmeta xmlns:x="adobe:ns:meta/"><rdf:RDF xmlns:rdf="http://www.w3.org/1999/02/22-rdf-syntax-ns#">
+            <rdf:Description rdf:about="" xmlns:xmpDM="http://ns.adobe.com/xmp/1.0/DynamicMedia/" xmlns:xmp="http://ns.adobe.com/xap/1.0/"
+              xmpDM:scene="7" xmpDM:takeNumber="2" xmp:Label="Approved">
+              <xmpDM:logComment>Good take</xmpDM:logComment>
+            </rdf:Description></rdf:RDF></x:xmpmeta>"#;
+        let read = super::merged_log(foreign, &log());
+        assert_eq!(read.scene, "7");
+        assert_eq!(read.take, "2");
+        assert_eq!(read.notes, "Good take");
+        assert_eq!(read.label, Some(MarkerColor::Green));
+        assert_eq!(read.description, log().description, "kept");
+        assert_eq!(read.custom_fields, log().custom_fields, "kept");
+        // An unknown label is ignored.
+        let odd = foreign.replace("Approved", "Mauve");
+        assert_eq!(super::merged_log(&odd, &log()).label, None);
     }
 
     #[test]

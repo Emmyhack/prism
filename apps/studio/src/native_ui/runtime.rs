@@ -716,6 +716,11 @@ impl NativeExportRuntime {
                 self.add_graphic_template(ui, command)
             }
             command if command.starts_with("shots.") => self.shots_command(command, ui),
+            "metadata.read_sidecar" => {
+                let done = self.read_selected_sidecar(ui)?;
+                ui.set_feedback(done.into());
+                Ok(())
+            }
             command if command.starts_with("graphics.shape.") => {
                 self.add_shape_graphic(ui, &command["graphics.shape.".len()..])
             }
