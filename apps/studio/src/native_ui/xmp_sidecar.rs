@@ -311,6 +311,29 @@ pub(super) fn read_into(media: &Path, current: &MediaLog) -> Result<MediaLog, St
     Ok(merged_log(&text, current))
 }
 
+/// `commands` with each imported file's sidecar values given to its new
+/// asset in the same step (#734): an `ImportMedia` whose file has a
+/// readable sidecar with logging values is followed by its `SetMediaLog`.
+pub(super) fn with_sidecar_logs(
+    commands: Vec<prism_commands::Command>,
+) -> Vec<prism_commands::Command> {
+    let mut out = Vec::with_capacity(commands.len());
+    for command in commands {
+        let log = match &command {
+            prism_commands::Command::ImportMedia { id, source_path } => {
+                read_into(Path::new(source_path), &MediaLog::default())
+                    .ok()
+                    .filter(|log| *log != MediaLog::default())
+                    .map(|log| prism_commands::Command::SetMediaLog { id: *id, log })
+            }
+            _ => None,
+        };
+        out.push(command);
+        out.extend(log);
+    }
+    out
+}
+
 #[cfg(test)]
 mod tests {
     use super::{
@@ -394,6 +417,36 @@ mod tests {
         // An unknown label is ignored.
         let odd = foreign.replace("Approved", "Mauve");
         assert_eq!(super::merged_log(&odd, &log()).label, None);
+    }
+
+    #[test]
+    fn imports_take_their_sidecars_logging_values() -> Result<(), Box<dyn std::error::Error>> {
+        use prism_commands::Command;
+        let folder = std::env::temp_dir().join(format!("prism-xmp-import-{}", std::process::id()));
+        std::fs::create_dir_all(&folder)?;
+        let logged = folder.join("logged.mov");
+        write_sidecar(&logged, &log(), Some("Green"))?;
+        std::fs::write(folder.join("broken.xmp"), "<not xml")?;
+        let import = |name: &str| Command::ImportMedia {
+            id: prism_core::MediaAssetId::new(),
+            source_path: folder.join(name).to_string_lossy().into_owned(),
+        };
+        let commands = super::with_sidecar_logs(vec![
+            import("plain.mov"),
+            import("logged.mov"),
+            import("broken.mov"),
+        ]);
+        assert_eq!(commands.len(), 4, "only the logged file gains a step");
+        let Command::SetMediaLog { id, log: read } = &commands[2] else {
+            return Err("no SetMediaLog after the logged import".into());
+        };
+        assert!(
+            matches!(&commands[1], Command::ImportMedia { id: imported, .. } if imported == id)
+        );
+        assert_eq!(read.scene, "12A");
+        assert_eq!(read.label, Some(MarkerColor::Green));
+        std::fs::remove_dir_all(&folder)?;
+        Ok(())
     }
 
     #[test]
