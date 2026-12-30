@@ -148,6 +148,8 @@ pub(super) fn insert_stream_media_into_project(
             clip_ids: vec![primary_clip, audio_clip],
         });
     }
+    // The file's XMP sidecar fills in its logging fields (#734).
+    let commands = super::xmp_sidecar::with_sidecar_logs(commands);
     CommandEngine::execute_transaction(project, "Import media", commands)
         .map(|outcome| outcome.undo)
         .map_err(|error| error.to_string())

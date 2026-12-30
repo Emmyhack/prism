@@ -7273,10 +7273,18 @@ The recommended design, chosen 2026-12-30.
   why.
 - Unsaved edits in the panel are applied or reset first, as for Write. The
   panel's buttons wrap onto a second line in a narrow panel.
-- **Not yet:** reading sidecars automatically on import.
+- **On import (#734)**, chosen 2026-12-30 as the recommended design:
+  - Importing media gives each file with an `.xmp` beside it the
+    sidecar's logging values, mapped the same way and in the import's
+    own undo step. This covers File › Import, drag and drop, the Media
+    Browser, and camera card import and ingest.
+  - A missing, unreadable, oversized or invalid sidecar, or one with no
+    logging values, changes nothing.
 - **Tests:**
   - Prism's own sidecar round-trips.
   - Another application's sidecar merges, with a Bridge label and an
     unknown label.
   - In a window: the button reads a sidecar into the fields, a second
     read adds no step, and one undo takes it back.
+  - Import: only a file with a readable sidecar gains a log, and undoing
+    the import removes the asset and its log together.

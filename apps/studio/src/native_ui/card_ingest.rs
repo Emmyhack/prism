@@ -324,6 +324,8 @@ impl NativeExportRuntime {
             })
             .collect();
         let imported = commands.len();
+        // Each recording's XMP sidecar fills in its logging fields (#734).
+        let commands = super::xmp_sidecar::with_sidecar_logs(commands);
         if imported > 0 {
             let label = if result.copied.is_some() {
                 "Ingest camera card"

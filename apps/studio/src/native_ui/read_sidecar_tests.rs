@@ -117,3 +117,30 @@ fn a_sidecar_is_read_into_the_logging_fields() -> TestResult {
     std::fs::remove_dir_all(&folder)?;
     Ok(())
 }
+
+/// #734: importing a file with a sidecar gives it the sidecar's logging
+/// values in the import's own undo step.
+#[test]
+fn importing_media_reads_its_sidecar() -> TestResult {
+    let folder = std::env::temp_dir().join(format!("prism-import-xmp-{}", std::process::id()));
+    std::fs::create_dir_all(&folder)?;
+    std::fs::write(folder.join("roof.xmp"), FOREIGN)?;
+    let mut project = Project::new("Imports");
+    let undo = insert_media_into_project(
+        &mut project,
+        &folder.join("roof.mov"),
+        RationalTime::from_integer(2),
+        false,
+    )?;
+    let id = *project.media.keys().next().ok_or("media")?;
+    let log = project.media_log(id).cloned().unwrap_or_default();
+    assert_eq!(log.description, "Rooftop at dawn");
+    assert_eq!(log.scene, "21B");
+    assert_eq!(log.label, Some(MarkerColor::Red));
+    // Undoing the import takes the asset and its log away together.
+    undo.apply(&mut project)?;
+    assert!(project.media.is_empty());
+    assert!(project.media_logs().is_empty());
+    std::fs::remove_dir_all(&folder)?;
+    Ok(())
+}
